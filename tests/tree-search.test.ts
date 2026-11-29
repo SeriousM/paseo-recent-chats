@@ -103,3 +103,33 @@ describe("terminals", () => {
     expect(shape(filterTree(withTerminals, "dev server"))).toEqual(["RecentChatsPaseoPlugin: Plan recent chats[]"]);
   });
 });
+
+describe("workspaces an agent created", () => {
+  const ws = (id: string, name: string, minutes: number) => row(`chat in ${id}`, { workspaceId: id, workspaceName: name, sortAt: NOW - minutes * 60_000 });
+  const info = (id: string, parentId: string | null) => ({ hostId: "h1", id, projectId: "p", treeProject: "RecentChatsPaseoPlugin", title: id, branch: "", parentId });
+  const levels = (workspaces: readonly { workspaceId: string | null; depth?: number }[]) => workspaces.map((w) => `${w.workspaceId}:${w.depth ?? 0}`);
+
+  it("are listed right under the workspace of that agent, one level in, also two levels deep", () => {
+    const tree = buildTree([ws("child", "Child", 1), ws("other", "Other", 2), ws("parent", "Parent", 3), ws("grandchild", "Grandchild", 4)], [{ id: "h1", label: "desk" }], {
+      now: NOW,
+      inactiveWindowDays: 14,
+      activeOnly: false,
+      chatsPerWorkspace: 1,
+      pinnedWorkspaces: new Set(),
+      workspaces: [info("child", "parent"), info("grandchild", "child"), info("parent", null), info("other", null)],
+    });
+    expect(levels(tree[0]!.projects[0]!.workspaces)).toEqual(["other:0", "parent:0", "child:1", "grandchild:2"]);
+  });
+
+  it("stay at the top level when their parent is not listed", () => {
+    const tree = buildTree([ws("child", "Child", 1), ws("other", "Other", 2)], [{ id: "h1", label: "desk" }], {
+      now: NOW,
+      inactiveWindowDays: 14,
+      activeOnly: false,
+      chatsPerWorkspace: 1,
+      pinnedWorkspaces: new Set(),
+      workspaces: [info("child", "archived")],
+    });
+    expect(levels(tree[0]!.projects[0]!.workspaces)).toEqual(["child:0", "other:0"]);
+  });
+});

@@ -1438,7 +1438,7 @@ function WorkspaceNode({
   const workspaceIcon = info?.kind === "worktree" ? "GitFork" : "FolderOpen";
   const grip = <TreeIcon style={look} fallback={workspaceIcon} color={tint ?? theme.colors.foregroundMuted} size={12} />;
   return (
-    <View style={{ marginBottom: 2 }}>
+    <View style={{ marginBottom: 2, marginLeft: (workspace.depth ?? 0) * 14 }}>
       <Pressable
         ref={menu.row}
         style={{ flexDirection: "row", alignItems: "center", paddingRight: 6, minHeight: compact ? 40 : 26 }}
