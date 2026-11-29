@@ -23,6 +23,8 @@ export interface TreeWorkspace {
   older: TriageRow[];
   /** Its terminals, listed after the chats. */
   terminals: TreeTerminal[];
+  /** Levels below the workspace whose agent created it, when that one is listed right above (see `nest`). */
+  depth?: number;
 }
 
 /** A terminal of a workspace; `key` is the one back/forward records (see terminals.tsx). */
@@ -76,7 +78,7 @@ export interface TreeOptions {
 }
 
 interface EmptyItems {
-  workspaces: readonly { hostId: string; id: string; projectId: string; treeProject: string; title: string; branch: string }[];
+  workspaces: readonly { hostId: string; id: string; projectId: string; treeProject: string; title: string; branch: string; parentId?: string | null }[];
   projects: readonly { hostId: string; id: string; treeProject: string }[];
 }
 
@@ -211,6 +213,12 @@ export function buildTree(
     };
   };
 
+  // A workspace an agent created goes right under the workspace of that agent, one level in.
+  const parentOf = new Map<string, string>();
+  for (const workspace of options.workspaces ?? []) {
+    if (workspace.parentId) parentOf.set(`${workspace.hostId}:${workspace.id}`, `${workspace.hostId}:${workspace.parentId}`);
+  }
+
   return hosts.map(({ id, label }) => {
     const projects: TreeProject[] = [];
     const quiet: TreeProject[] = [];
@@ -233,12 +241,40 @@ export function buildTree(
       // A workspace with terminals open counts as active.
       const shown = options.activeOnly && !projectPinned ? all.filter((w) => w.pinned || w.terminals.length > 0 || w.chats.some(live)) : all;
       const projectId = projectIds.get(key);
-      if (shown.length > 0 || all.length === 0) projects.push({ key, name, projectId, workspaces: shown });
-      else quiet.push({ key, name, projectId, workspaces: all });
+      if (shown.length > 0 || all.length === 0) projects.push({ key, name, projectId, workspaces: nest(shown, parentOf) });
+      else quiet.push({ key, name, projectId, workspaces: nest(all, parentOf) });
     }
     const byOrder = projectComparator(options.projectOrder ?? []);
     return { hostId: id, label, need, projects: projects.sort(byOrder), quiet: quiet.sort(byOrder) };
   });
+}
+
+/**
+ * Moves each workspace whose parent (`parentOf`, by key) is in `list` right under it, one level deeper,
+ * keeping the order of `list` otherwise. One whose parent is not listed stays where it is, at the top level.
+ */
+export function nest(list: readonly TreeWorkspace[], parentOf: ReadonlyMap<string, string>): TreeWorkspace[] {
+  const listed = new Set(list.map((workspace) => workspace.key));
+  const childrenOf = new Map<string, TreeWorkspace[]>();
+  const roots: TreeWorkspace[] = [];
+  for (const workspace of list) {
+    const parent = parentOf.get(workspace.key);
+    if (parent && parent !== workspace.key && listed.has(parent)) childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), workspace]);
+    else roots.push(workspace);
+  }
+  if (childrenOf.size === 0) return [...list];
+  const out: TreeWorkspace[] = [];
+  const placed = new Set<string>();
+  const place = (workspace: TreeWorkspace, depth: number) => {
+    if (placed.has(workspace.key)) return;
+    placed.add(workspace.key);
+    out.push(depth > 0 ? { ...workspace, depth } : workspace);
+    for (const child of childrenOf.get(workspace.key) ?? []) place(child, depth + 1);
+  };
+  for (const root of roots) place(root, 0);
+  // Parents that point at each other have no root: they stay at the top level.
+  for (const workspace of list) place(workspace, 0);
+  return out;
 }
 
 /** Projects listed in `order` first, in that order; the others after them by name. */

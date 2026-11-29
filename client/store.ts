@@ -10,7 +10,6 @@ import { createPeerDirectory, type Peer, type PeerDirectory } from "./peers";
 import { chatKey, isDelegated, keyHost, PARENT_AGENT_LABEL, type ChatInput, type Overlay, type OverlayEntry } from "./triage";
 import { clearDevicePrefs, readDevicePrefs, readHostColorNames } from "./web";
 import { agentLabel } from "./format";
-import { trace } from "./trace";
 import { DEFAULT_PREFS, parseStoredPrefs, withNormalizedLayout } from "./prefs";
 import { currentHiddenHosts, setHiddenHosts, subscribeHiddenHosts, toggleHiddenHost } from "./host-filter";
 import { overlaySettings, prefsSettings, type Prefs } from "../shared/settings";
@@ -42,6 +41,8 @@ export interface WorkspaceInfo {
   diff: { additions: number; deletions: number } | null;
   /** Folder of the workspace on its host. */
   path: string;
+  /** The workspace whose agent created this one, on the same host (Paseo 0.18 and later); null otherwise. */
+  parentId: string | null;
 }
 
 /** A project as the projects view lists it when it has nothing in it. */
@@ -332,6 +333,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
           branch: workspace.gitRuntime?.currentBranch ?? "",
           diff: workspace.diffStat ?? null,
           path: workspace.workspaceDirectory ?? workspace.projectRootPath ?? "",
+          parentId: workspace.parentWorkspaceId ?? null,
         });
       }
       for (const project of data.projects) projects.push({ hostId: host.serverId, id: project.projectId, treeProject: project.projectDisplayName });
@@ -606,7 +608,6 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
           .map(([hostId]) => hostId);
         let saved = true;
         for (const hostId of owners) saved = (await writeDoc(hostId, batch, keys)) && saved;
-        trace("overlay.flush", { selfId, keys, owners: [...owners], saved });
         if (saved) for (const hostId of holders) await writeDoc(hostId, batch, keys);
         inFlight = [];
         // A batch that could not be saved stays visible until the next read shows what the hosts hold.
@@ -620,7 +621,6 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
   }
 
   function mutate(op: OverlayOp) {
-    trace("overlay.mutate", { selfId, keys: op.keys, started });
     pendingOps.push(op);
     overlay = op.apply(overlay);
     emitNow();

@@ -107,6 +107,7 @@ const workspace = (hostId: string, id: string, projectName: string, title: strin
   branch,
   diff,
   path: `~/src/${id}`,
+  parentId: null,
 });
 
 /** Workspace details for the Projects preview, by `${hostId}:${workspaceId}`. */
