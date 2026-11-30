@@ -153,6 +153,8 @@ function createInboxContent(client: PluginClientContext) {
     const [visible, setVisible] = useState<readonly string[]>([]);
     const [chosen, setChosen] = useState<string | null>(null);
     const own = props.context === "agent" ? chatKey(props.host.id, props.agentId) : null;
+    const ownPinned = own !== null && snapshot.overlay[own]?.pinnedAt !== undefined;
+    const headerButton = { width: touch ? 36 : 24, height: touch ? 36 : 24, alignItems: "center" as const, justifyContent: "center" as const, borderRadius: 6 };
     const selected =
       chosen !== null && visible.includes(chosen) ? chosen : own !== null && visible.includes(own) ? own : (visible[0] ?? null);
     const keys = useRef({ visible, selected, result });
@@ -209,6 +211,30 @@ function createInboxContent(client: PluginClientContext) {
               <Icon name="Server" size={13} color={tone} />
               <Icon name={hostsOpen ? "ChevronUp" : "ChevronDown"} size={11} color={tone} />
             </Pressable>
+          ) : null}
+          {own ? (
+            <>
+              {/* The chat this popup belongs to: pin it, or rename it (as Alt+P and Alt+R do). */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={ownPinned ? "Unpin this chat (Alt+P)" : "Pin this chat (Alt+P)"}
+                accessibilityState={{ selected: ownPinned }}
+                onPress={() => store.setPinned(own, !ownPinned)}
+                hitSlop={4}
+                style={headerButton}
+              >
+                <Icon name={ownPinned ? "PinOff" : "Pin"} size={13} color={ownPinned ? theme.colors.accent : theme.colors.foregroundMuted} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Rename this chat (Alt+R)"
+                onPress={() => requestRename(own)}
+                hitSlop={4}
+                style={headerButton}
+              >
+                <Icon name="Pencil" size={13} color={theme.colors.foregroundMuted} />
+              </Pressable>
+            </>
           ) : null}
           <View style={{ flex: 1 }} />
           <HistoryButtons theme={theme} target={target} onNavigate={close} />
