@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 import type { AgentStatus } from "./triage";
 
-const HOLD_KEY = "__paseoRecentChats.openedHold.v1";
+const HOLD_KEY = "__paseoRecentChats.openedHold.v2";
 
 export interface Linger {
   key: string;
@@ -15,6 +15,11 @@ export interface Linger {
   sortAt: number;
   /** Its status when it was opened; a change (a new turn, a stop) lets it go. */
   status: AgentStatus;
+  /**
+   * Its last message of yours when it was opened. A turn can start and end between two looks at the list,
+   * leaving the status as it was; a new message of yours shows it moved on, so the hold (and its old age) ends.
+   */
+  lastUserMessageAt: number | null;
 }
 
 interface SharedHold {
@@ -45,7 +50,8 @@ function set(next: Linger | null) {
 export const currentLinger = (): Linger | null => shared().linger;
 
 /** Keeps `key` in Needs you after it was opened; replaces any earlier one. */
-export const holdOpened = (key: string, sortAt: number, status: AgentStatus): void => set({ key, sortAt, status });
+export const holdOpened = (key: string, sortAt: number, status: AgentStatus, lastUserMessageAt: number | null): void =>
+  set({ key, sortAt, status, lastUserMessageAt });
 
 /** Lets go once another chat than the held one is on screen. Called with the open chat whenever it changes. */
 export function followOpenChat(openKey: string | null): void {

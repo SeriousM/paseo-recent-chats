@@ -163,7 +163,7 @@ export interface TriageOptions {
    * A waiting chat that was just opened: it keeps its Needs you place with a grey light while its status
    * is what it was when it was opened. A new turn or new attention moves it as usual.
    */
-  linger?: { key: string; sortAt: number; status: AgentStatus } | null;
+  linger?: { key: string; sortAt: number; status: AgentStatus; lastUserMessageAt: number | null } | null;
 }
 
 export function buildTriage(
@@ -289,7 +289,12 @@ function triageOne(
       const own = asking ? (chat.status === "running" ? "running" : (unreadState(chat, overlay[key], limits, now)?.led ?? "idle")) : undefined;
       row = { ...base, bucket: "unread", pinned: isPinned, led: state.led, sortAt: state.sortAt, ...(own ? { ownLed: own } : null) };
       unread.push(row);
-    } else if (linger?.key === key && linger.status === chat.status && chat.status !== "running") {
+    } else if (
+      linger?.key === key &&
+      linger.status === chat.status &&
+      linger.lastUserMessageAt === chat.lastUserMessageAt &&
+      chat.status !== "running"
+    ) {
       // Held only while it rests: a chat that asked during its turn and was answered keeps running, so it
       // belongs in Running, not grey in Needs you.
       row = { ...base, bucket: "unread", pinned: isPinned, led: "idle", sortAt: linger.sortAt };

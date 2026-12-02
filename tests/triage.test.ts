@@ -495,15 +495,21 @@ describe("an opened waiting chat stays in Needs you", () => {
   const chats = [chat("a", { attention: attention(5) }), chat("b")];
 
   it("keeps its place with a grey light, without counting as unread", () => {
-    const result = buildTriage(chats, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle" } });
+    const result = buildTriage(chats, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle", lastUserMessageAt: ago(10 * MIN) } });
     expect(result.rows[0]).toMatchObject({ agentId: "a", bucket: "unread", led: "idle", sortAt: ago(5 * MIN) });
     expect(result.counts.unread).toBe(0);
     expect(result.worstUnread).toBeNull();
   });
 
+  it("moves on after a new message of yours, even once its turn has ended again", () => {
+    const later = [chat("a", { lastUserMessageAt: ago(1 * MIN) }), chat("b")];
+    const result = buildTriage(later, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle", lastUserMessageAt: ago(10 * MIN) } });
+    expect(result.rows.find((row) => row.agentId === "a")).toMatchObject({ bucket: "inactive", sortAt: ago(1 * MIN) });
+  });
+
   it("moves on when its status changes", () => {
     const running = [chat("a", { status: "running", startedAt: ago(1 * MIN), attention: attention(5) })];
-    const result = buildTriage(running, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle" } });
+    const result = buildTriage(running, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle", lastUserMessageAt: ago(10 * MIN) } });
     expect(result.rows[0]).toMatchObject({ agentId: "a", bucket: "running", led: "running" });
   });
 });
@@ -559,7 +565,7 @@ describe("a running chat that asked you", () => {
     // Opened while it asked (status running), then answered: it keeps running and must not stay held.
     const answered = chat("a", { status: "running", startedAt: ago(5 * MIN) });
     const opened: Overlay = { "h1:a": { dismissedAt: ago(1 * MIN) } };
-    const result = buildTriage([answered], opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(3 * MIN), status: "running" } });
+    const result = buildTriage([answered], opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(3 * MIN), status: "running", lastUserMessageAt: ago(10 * MIN) } });
     expect(result.rows[0]).toMatchObject({ agentId: "a", bucket: "running", led: "running" });
     expect(result.counts.running).toBe(1);
   });
