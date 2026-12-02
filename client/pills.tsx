@@ -34,6 +34,8 @@ import { useTouchInput } from "./input";
 const INBOX_TITLE = "Recent Chats inbox";
 /** How often this host's composers are read for unsent text. */
 const DRAFT_POLL_MS = 3_000;
+/** How often the composer of a chat opened from the list is checked for typing. */
+const BROWSE_POLL_MS = 1_000;
 const PILL_PAGE_SIZE = 200;
 const PILL_MAX_PAGES = 25;
 
@@ -446,6 +448,29 @@ export function registerPills(client: PluginClientContext): () => void {
   };
   const draftTimer = setInterval(readDrafts, DRAFT_POLL_MS);
 
+  // A chat opened while it waited for you turns read once you do something in it (see browse.ts). Typing is
+  // seen through its composer here, on every platform; on desktop and web clicks and keys count as well
+  // (index.client.tsx). Only this host's copy can read the composer of this host's chat.
+  // A draft already there when the chat was opened is not typing: only a change to it counts.
+  let seen: { key: string; prompt: string } | null = null;
+  const browseTimer = setInterval(() => {
+    const key = browsedChat();
+    if (!key || !selfId || keyHost(key) !== selfId || typeof client.composers !== "function" || !appActive()) {
+      seen = null;
+      return;
+    }
+    const agentId = key.slice(key.indexOf(":") + 1);
+    const prompt = client.composers({ agentId })[0]?.prompt ?? "";
+    if (seen?.key !== key) {
+      seen = { key, prompt };
+      return;
+    }
+    if (prompt === seen.prompt) return;
+    seen = null;
+    endBrowsing();
+    store.markRead([key]);
+  }, BROWSE_POLL_MS);
+
   function button(pill: PillId, agentId: string): PluginButton {
     switch (pill) {
       case "inbox":
@@ -592,6 +617,7 @@ export function registerPills(client: PluginClientContext): () => void {
     for (const stop of stopAltDigits) stop();
     stopNumbersShown();
     clearInterval(draftTimer);
+    clearInterval(browseTimer);
     setNumbersShown(false);
     for (const id of [...registered.keys()]) unregister(id);
     void release?.().catch(() => {});
