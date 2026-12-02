@@ -36,6 +36,7 @@ vi.mock("../client/host-observer", () => ({
       // A host without test data stays loading, as a real one does until its first snapshot.
       publish(fake.hostData.get(api.hostId) ?? { agents: [], workspaces: [], projects: [], loading: true, error: null });
     },
+    refresh: async () => {},
     stop() {},
   }),
 }));

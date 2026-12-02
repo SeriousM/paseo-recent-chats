@@ -139,6 +139,8 @@ const RECONCILE_MS = 15_000;
 /** Another device's change shows up here within this time. Only while a surface is mounted. */
 const OVERLAY_REFRESH_MS = 5_000;
 const PREFS_REFRESH_MS = 30_000;
+/** Each host's most recent chats are read again this often, in case its live updates went quiet. */
+const AGENTS_REFRESH_MS = 30_000;
 const STOP_GRACE_MS = 5_000;
 const WRITE_ATTEMPTS = 4;
 
@@ -268,6 +270,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
   let reconcileTimer: ReturnType<typeof setInterval> | undefined;
   let overlayTimer: ReturnType<typeof setInterval> | undefined;
   let prefsRefreshTimer: ReturnType<typeof setInterval> | undefined;
+  let agentsRefreshTimer: ReturnType<typeof setInterval> | undefined;
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
   let emitTimer: ReturnType<typeof setTimeout> | undefined;
   let snapshot: StoreSnapshot = buildSnapshot();
@@ -782,6 +785,9 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     reconcileTimer = setInterval(reconcile, RECONCILE_MS);
     overlayTimer = setInterval(() => void readOverlay(), OVERLAY_REFRESH_MS);
     prefsRefreshTimer = setInterval(() => void syncPrefs(), PREFS_REFRESH_MS);
+    agentsRefreshTimer = setInterval(() => {
+      for (const entry of observers.values()) void entry.observer.refresh();
+    }, AGENTS_REFRESH_MS);
     void readOverlay();
     void syncPrefs();
   }
@@ -798,6 +804,10 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     if (prefsRefreshTimer !== undefined) {
       clearInterval(prefsRefreshTimer);
       prefsRefreshTimer = undefined;
+    }
+    if (agentsRefreshTimer !== undefined) {
+      clearInterval(agentsRefreshTimer);
+      agentsRefreshTimer = undefined;
     }
     for (const entry of observers.values()) entry.observer.stop();
     observers.clear();
