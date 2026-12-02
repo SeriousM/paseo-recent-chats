@@ -37,6 +37,23 @@ export const hasDraft = (key: string): boolean => {
   return shared().byHost.get(host)?.has(key) ?? false;
 };
 
+const SHOWN_KEY = "__paseoRecentChats.listsShown.v1";
+const shownCount = (): { count: number } =>
+  ((globalThis as Record<string, unknown>)[SHOWN_KEY] ??= { count: 0 }) as { count: number };
+
+/** Counts a mounted list (any host's copy) until the returned cleanup; drafts are read only while one is. */
+export function markListShown(): () => void {
+  shownCount().count += 1;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    shownCount().count -= 1;
+  };
+}
+
+export const listShown = (): boolean => shownCount().count > 0;
+
 /** True while the chat has unsent text in its composer. */
 export function useHasDraft(key: string): boolean {
   return useSyncExternalStore(

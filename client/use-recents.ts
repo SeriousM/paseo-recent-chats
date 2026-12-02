@@ -9,6 +9,7 @@ import type { Prefs } from "../shared/settings";
 import { recordOpenChat } from "./chat-history";
 import { isTerminalGone, isTerminalKey, openTerminalByKey } from "./terminals";
 import { endBrowsing, startBrowsing } from "./browse";
+import { markListShown } from "./drafts";
 
 export const GO_SCREEN_ID = "go";
 
@@ -34,6 +35,7 @@ export function useRecents(): Recents {
   const hosts = useHosts();
   useEffect(() => store.setHosts(hosts), [store, hosts]);
   useEffect(() => store.retain(), [store]);
+  useEffect(() => markListShown(), []);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const linger = useLinger();
   const openKey = useOpenChat();

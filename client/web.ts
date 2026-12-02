@@ -1,5 +1,5 @@
 // The only module that touches a DOM global. Every export is gated on Platform.OS === "web".
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { parseHostColorNames } from "./format";
 import { currentOpenChat } from "./open-chat";
 
@@ -808,6 +808,18 @@ interface DomMediaQueryList {
   matches: boolean;
   addEventListener?(type: "change", listener: () => void): void;
   removeEventListener?(type: "change", listener: () => void): void;
+}
+
+/** Desktop and web, as opposed to the phone apps. */
+export const isWebApp = Platform.OS === "web";
+
+/** False while the app is in the background (a phone's app switched away, a hidden browser tab). */
+export const appActive = (): boolean => AppState.currentState !== "background" && AppState.currentState !== "inactive";
+
+/** Calls `handler` with `appActive()` each time the app comes to the front or goes to the background. */
+export function onAppActiveChange(handler: (active: boolean) => void): () => void {
+  const subscription = AppState.addEventListener("change", () => handler(appActive()));
+  return () => subscription.remove();
 }
 
 /** The browser's answer to a CSS media query, such as "(pointer: coarse)"; null off the web. */

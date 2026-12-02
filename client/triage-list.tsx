@@ -811,7 +811,7 @@ function ChatRow({
       <View key={token.id} style={[fixed, { flexDirection: "row", alignItems: "center", gap: 6 }]}>
         {textNode}
         {drafted ? (
-          <View accessible accessibilityLabel="Unsent draft">
+          <View accessible accessibilityLabel="Unsent draft" style={{ flexShrink: 0 }}>
             <Icon name="PencilLine" size={smallFont} color={theme.colors.accent} />
           </View>
         ) : null}

@@ -50,6 +50,9 @@ vi.mock("../client/web", () => ({
   readHostColorNames: () => ({}),
   readDeviceValue: () => null,
   writeDeviceValue: () => {},
+  isWebApp: true,
+  appActive: () => true,
+  onAppActiveChange: () => () => {},
 }));
 
 import { createPeerDirectory, type PeerDirectory } from "../client/peers";
