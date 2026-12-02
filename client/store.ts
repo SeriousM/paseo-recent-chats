@@ -135,6 +135,9 @@ const EMIT_DELAY_MS = 250;
 const HOST_CACHE_KEY = "__paseoRecentChats.hostCache.v1";
 const hostCache = (): Map<string, HostData> =>
   ((globalThis as Record<string, unknown>)[HOST_CACHE_KEY] ??= new Map<string, HostData>()) as Map<string, HostData>;
+
+/** Ids of a host's chats as last loaded by any copy of the plugin (not archived); empty until one has loaded. */
+export const knownAgentIds = (hostId: string): string[] => (hostCache().get(hostId)?.agents ?? []).map((agent) => agent.id);
 const RECONCILE_MS = 15_000;
 /** Another device's change shows up here within this time. Only while a surface is mounted. */
 const OVERLAY_REFRESH_MS = 5_000;

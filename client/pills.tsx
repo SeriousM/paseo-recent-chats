@@ -16,6 +16,8 @@ import { buildTriage, chatKey, keyHost, nextUp, type TriageResult } from "./tria
 import { isEntryGone, limitsOf, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { directOpener } from "./navigation";
 import { moveInHistory } from "./chat-history";
+import { publishDrafts } from "./drafts";
+import { knownAgentIds } from "./store";
 import { currentHiddenHosts } from "./host-filter";
 import { currentOpenChat, reportOpenChat } from "./open-chat";
 import { hideStrayPopup, isAwayFromChats, jumpPrompt, onAltKey, onAltShiftHeld, onBackForward, onListKeys, pressComposerPill, watchShown } from "./web";
@@ -30,6 +32,8 @@ import { useTouchInput } from "./input";
 
 /** The Inbox pill's title, which is also how Alt+I finds it on screen. */
 const INBOX_TITLE = "Recent Chats inbox";
+/** How often this host's composers are read for unsent text. */
+const DRAFT_POLL_MS = 2_000;
 const PILL_PAGE_SIZE = 200;
 const PILL_MAX_PAGES = 25;
 
@@ -429,6 +433,18 @@ export function registerPills(client: PluginClientContext): () => void {
   );
   const stopNumbersShown = onAltShiftHeld(setNumbersShown);
 
+  // Unsent text in this host's chats, for the draft mark on the rows (see drafts.ts). Paseo offers no
+  // notice when a draft changes, so the composers are read again every few seconds.
+  const readDrafts = () => {
+    if (!selfId || typeof client.composers !== "function") return;
+    const keys = new Set<string>();
+    for (const agentId of knownAgentIds(selfId)) {
+      if (client.composers({ agentId }).some((composer) => composer.prompt.trim().length > 0)) keys.add(chatKey(selfId, agentId));
+    }
+    publishDrafts(selfId, keys);
+  };
+  const draftTimer = setInterval(readDrafts, DRAFT_POLL_MS);
+
   function button(pill: PillId, agentId: string): PluginButton {
     switch (pill) {
       case "inbox":
@@ -574,6 +590,7 @@ export function registerPills(client: PluginClientContext): () => void {
     stopBackForward();
     for (const stop of stopAltDigits) stop();
     stopNumbersShown();
+    clearInterval(draftTimer);
     setNumbersShown(false);
     for (const id of [...registered.keys()]) unregister(id);
     void release?.().catch(() => {});
