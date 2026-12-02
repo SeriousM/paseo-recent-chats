@@ -826,7 +826,7 @@ function ChatRow({
         ) : null}
         {drafted ? (
           <View accessible accessibilityLabel="Unsent draft" style={{ flexShrink: 0 }}>
-            <Icon name="PencilLine" size={smallFont} color={theme.colors.accent} />
+            <Icon name="PencilLine" size={smallFont} color={theme.colors.statusWarning} />
           </View>
         ) : null}
         {subs > 0 ? (

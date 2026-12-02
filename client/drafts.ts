@@ -54,6 +54,17 @@ export function markListShown(): () => void {
 
 export const listShown = (): boolean => shownCount().count > 0;
 
+const draftCount = (): number => [...shared().byHost.values()].reduce((sum, keys) => sum + keys.size, 0);
+
+/** How many chats, on every host, have unsent text in their composer. */
+export function useDraftCount(): number {
+  return useSyncExternalStore((listener) => {
+    const state = shared();
+    state.listeners.add(listener);
+    return () => void state.listeners.delete(listener);
+  }, draftCount);
+}
+
 /** True while the chat has unsent text in its composer. */
 export function useHasDraft(key: string): boolean {
   return useSyncExternalStore(
