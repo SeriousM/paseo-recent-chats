@@ -13,6 +13,7 @@ import { useOpenChat } from "./open-chat";
 import { RenameField } from "./rename-field";
 import { onContextMenu } from "./web";
 import { useFontScale } from "./font-scale";
+import { useHasDraft } from "./drafts";
 import type { Section } from "../shared/sections";
 import { PROVIDER_ICONS } from "./provider-icons";
 import { copyText, MenuButton, MenuView, type MenuGroups } from "./row-menu";
@@ -544,6 +545,7 @@ function ChatRow({
 }) {
   const onRename = nested ? undefined : renameChat;
   const numbersShown = useNumbersShown();
+  const draft = useHasDraft(row.key);
   const lines = useMemo(() => (narrow ? phoneLines(layoutLines) : layoutLines), [narrow, layoutLines]);
   // Phones swipe instead of pressing small buttons: left marks a waiting chat read, right sends an
   // inactive one to Later. The ⋮ menu offers both too.
@@ -783,12 +785,13 @@ function ChatRow({
       );
     }
     const subs = isTitle ? (row.runningSubAgents ?? 0) : 0;
+    const drafted = isTitle && draft;
     const textNode = (
       <Text
         key={token.id}
         numberOfLines={1}
         style={[
-          subs > 0 ? { flexShrink: 1, minWidth: 0 } : fixed,
+          subs > 0 || drafted ? { flexShrink: 1, minWidth: 0 } : fixed,
           {
             fontSize: isTitle ? fontSize : smallFont,
             fontFamily: mono ? MONO : undefined,
@@ -801,17 +804,25 @@ function ChatRow({
         {text}
       </Text>
     );
-    if (subs === 0) return textNode;
-    // Running sub-agents that are not listed: a blue "+N" after the title.
+    if (subs === 0 && !drafted) return textNode;
+    // A pencil after the title while its composer holds unsent text; running sub-agents that are not
+    // listed: a blue "+N".
     return (
       <View key={token.id} style={[fixed, { flexDirection: "row", alignItems: "center", gap: 6 }]}>
         {textNode}
+        {drafted ? (
+          <View accessible accessibilityLabel="Unsent draft">
+            <Icon name="PencilLine" size={smallFont} color={theme.colors.accent} />
+          </View>
+        ) : null}
+        {subs > 0 ? (
         <Text
           accessibilityLabel={`${subs} running sub-agent${subs === 1 ? "" : "s"}`}
           style={{ fontSize: smallFont, fontWeight: "600", color: ledColor(theme, "running") }}
         >
           {`+${subs}`}
         </Text>
+        ) : null}
       </View>
     );
   };
