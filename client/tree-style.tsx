@@ -2,7 +2,8 @@
 // from the item's ⋮ menu. Idea from Paseo's Project Groups plugin. Synced like pins.
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { knownIcon, searchIcons } from "./icon-search";
 import * as pluginClient from "@getpaseo/plugin/client";
 import { Pressable, Text, TextInput, View } from "react-native";
 import type { Prefs } from "../shared/settings";
@@ -27,14 +28,6 @@ const ICONS = [
 
 const LUCIDE_URL = "https://lucide.dev/icons";
 
-/** Lucide names are PascalCase ("ArrowRight"); the site shows them kebab-case ("arrow-right"). Both are taken. */
-export const lucideName = (text: string): string =>
-  text
-    .trim()
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
 
 // Paseo 0.18 opens links in the system browser for plugins; older apps lack it, so the link is left out there.
 const openLink: ((url: string) => Promise<void>) | null =
@@ -85,6 +78,7 @@ export function TreeStyleEditor({
   const fs = useFontScale();
   // The name field starts with the item's own icon when it is not one of the quick picks.
   const [typed, setTyped] = useState(() => (value.icon && !(ICONS as readonly string[]).includes(value.icon) ? value.icon : ""));
+  const found = useMemo(() => searchIcons(typed, ICONS), [typed]);
   const dark = isDark(theme.colors.surface0);
   const tint = treeColor(value, theme) ?? theme.colors.foreground;
   const cell = compact ? 36 : 28;
@@ -121,8 +115,30 @@ export function TreeStyleEditor({
         ))}
       </View>
       <Text style={{ fontSize: fs(11), color: theme.colors.foregroundMuted }}>Icon</Text>
+      {/* Any Lucide icon by name; the ↗ button opens the full list in the browser. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <TextInput
+          value={typed}
+          onChangeText={(text) => {
+            setTyped(text);
+            // Taken as soon as it names an icon; until then the lists below narrow down.
+            const name = knownIcon(text);
+            if (name) onChange({ ...value, icon: name, emoji: undefined });
+          }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder="Search all icons (for example camera)"
+          placeholderTextColor={theme.colors.foregroundMuted}
+          style={{ flex: 1, minWidth: 0, height: compact ? 40 : 30, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface0, color: theme.colors.foreground, fontSize: fs(13) }}
+        />
+        {openLink ? (
+          <Pressable accessibilityRole="link" accessibilityLabel="Browse all Lucide icons" onPress={() => void openLink(LUCIDE_URL)} hitSlop={4} style={choice(false)}>
+            <Icon name="ExternalLink" size={14} color={theme.colors.accent} />
+          </Pressable>
+        ) : null}
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2 }}>
-        {ICONS.map((icon) => {
+        {found.picks.map((icon) => {
           const on = !value.emoji && (value.icon ?? fallbackIcon) === icon;
           return (
             <Pressable
@@ -141,30 +157,30 @@ export function TreeStyleEditor({
           );
         })}
       </View>
-      {/* Any Lucide icon by name; the globe opens the full list in the browser. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <TextInput
-          value={typed}
-          onChangeText={(text) => {
-            setTyped(text);
-            const name = lucideName(text);
-            onChange({ ...value, icon: name || undefined, emoji: undefined });
-          }}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="Or any Lucide icon by name (for example coffee)"
-          placeholderTextColor={theme.colors.foregroundMuted}
-          style={{ flex: 1, minWidth: 0, height: compact ? 40 : 30, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface0, color: theme.colors.foreground, fontSize: fs(13) }}
-        />
-        <View style={choice(Boolean(typed.trim()) && !value.emoji)}>
-          {typed.trim() && !value.emoji ? <Icon name={lucideName(typed)} size={14} color={tint} /> : null}
-        </View>
-        {openLink ? (
-          <Pressable accessibilityRole="link" accessibilityLabel="Browse all Lucide icons" onPress={() => void openLink(LUCIDE_URL)} hitSlop={4} style={choice(false)}>
-            <Icon name="ExternalLink" size={14} color={theme.colors.accent} />
-          </Pressable>
-        ) : null}
-      </View>
+      {found.more.length > 0 ? (
+        <>
+          <Text style={{ fontSize: fs(11), color: theme.colors.foregroundMuted }}>More icons</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2 }}>
+            {found.more.map((icon) => {
+              const on = !value.emoji && value.icon === icon;
+              return (
+                <Pressable
+                  key={icon}
+                  accessibilityRole="radio"
+                  accessibilityLabel={icon}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => onChange({ ...value, icon, emoji: undefined })}
+                  style={choice(on)}
+                >
+                  <Icon name={icon} size={14} color={tint} />
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : typed.trim() && found.picks.length === 0 ? (
+        <Text style={{ fontSize: fs(11), color: theme.colors.foregroundMuted }}>No icon matches.</Text>
+      ) : null}
       <TextInput
         value={value.emoji ?? ""}
         onChangeText={(text) => onChange({ ...value, emoji: Array.from(text.trim()).slice(0, 2).join("") || undefined })}
