@@ -81,8 +81,8 @@ export function openChat(store: RecentsStore, row: TriageRow, target: OpenTarget
     endBrowsing();
     return;
   }
-  const status = store.getSnapshot().chats.find((chat) => chat.hostId === row.hostId && chat.agentId === row.agentId)?.status;
-  if (status) holdOpened(row.key, row.sortAt, status);
+  const chat = store.getSnapshot().chats.find((candidate) => candidate.hostId === row.hostId && candidate.agentId === row.agentId);
+  if (chat) holdOpened(row.key, row.sortAt, chat.status, chat.lastUserMessageAt);
   // Paseo clears its own attention flag as soon as the chat is on screen; this keeps it unread meanwhile.
   store.keepUnread(row.key, row.sortAt);
   startBrowsing(row.key);
