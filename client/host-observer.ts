@@ -13,6 +13,8 @@ import type {
 } from "./paseo-types";
 
 const PAGE_SIZE = 200;
+/** How many of the most recently updated chats a refresh reads again (see `refresh`). */
+const REFRESH_SIZE = 50;
 const MAX_PAGES = 100;
 
 export interface HostData {
@@ -26,6 +28,12 @@ export interface HostData {
 
 export interface HostObserver {
   start(): void;
+  /**
+   * Reads the most recently updated chats again and takes the newer ones. A live subscription can stop
+   * delivering without an error (a relay or a phone's connection that went quiet), which left chats with
+   * their state and age from hours before.
+   */
+  refresh(): Promise<void>;
   stop(): void;
 }
 
@@ -34,6 +42,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function createHostObserver(api: PaseoApi, publish: (data: HostData) => void): HostObserver {
   let stopped = false;
   let cleanups: (() => void)[] = [];
+  const refreshers: (() => Promise<void>)[] = [];
   let agents = new Map<string, PaseoAgent>();
   let workspaces = new Map<string, PaseoWorkspace>();
   let projects = new Map<string, PaseoProject>();
@@ -76,11 +85,34 @@ export function createHostObserver(api: PaseoApi, publish: (data: HostData) => v
     key(item: T): string;
     replace(items: Map<string, T>): void;
     update(event: SessionOutboundMessage, items: Map<string, T>): void;
+    /** The newest items again, for `refresh`; with `newer`, which of two copies of an item to keep. */
+    recent?(): Promise<Result>;
+    newer?(fresh: T, held: T): boolean;
   }): Promise<void> {
     let generation = 0;
     let loading = false;
     let items = new Map<string, T>();
     let buffered: SessionOutboundMessage[] = [];
+    const { recent, newer } = options;
+    if (recent && newer) {
+      refreshers.push(async () => {
+        if (loading || stopped) return;
+        const current = generation;
+        const result = await recent();
+        // A new snapshot meanwhile replaced the items; it is newer than this read.
+        if (loading || stopped || current !== generation) return;
+        let changed = false;
+        for (const item of options.entries(result)) {
+          const held = items.get(options.key(item));
+          if (held && !newer(item, held)) continue;
+          items.set(options.key(item), item);
+          changed = true;
+        }
+        if (!changed) return;
+        options.replace(items);
+        emit();
+      });
+    }
     try {
       const first = await options.list();
       track(first.subscription);
@@ -203,7 +235,18 @@ export function createHostObserver(api: PaseoApi, publish: (data: HostData) => v
           if (update.kind === "upsert" && !update.agent.archivedAt) items.set(update.agent.id, update.agent);
           else items.delete(update.kind === "remove" ? update.agentId : update.agent.id);
         },
+        recent: () =>
+          api.agents.list({
+            filter: { includeArchived: false },
+            sort: [{ key: "updated_at", direction: "desc" }],
+            page: { limit: REFRESH_SIZE },
+          }),
+        // Archived chats are not listed here, so a refresh never brings one back.
+        newer: (fresh, held) => Date.parse(fresh.updatedAt) > Date.parse(held.updatedAt),
       });
+    },
+    async refresh() {
+      await Promise.all(refreshers.map((refresher) => refresher().catch(() => {})));
     },
     stop() {
       stopped = true;
