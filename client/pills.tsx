@@ -16,11 +16,11 @@ import { buildTriage, chatKey, keyHost, nextUp, type TriageResult } from "./tria
 import { isEntryGone, limitsOf, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { directOpener } from "./navigation";
 import { moveInHistory } from "./chat-history";
-import { publishDrafts } from "./drafts";
+import { listShown, publishDrafts } from "./drafts";
 import { knownAgentIds } from "./store";
 import { currentHiddenHosts } from "./host-filter";
 import { currentOpenChat, reportOpenChat } from "./open-chat";
-import { hideStrayPopup, isAwayFromChats, jumpPrompt, onAltKey, onAltShiftHeld, onBackForward, onListKeys, pressComposerPill, watchShown } from "./web";
+import { appActive, hideStrayPopup, isAwayFromChats, jumpPrompt, onAltKey, onAltShiftHeld, onBackForward, onListKeys, pressComposerPill, watchShown } from "./web";
 import { isLater } from "./overlay";
 import { browsedChat, endBrowsing } from "./browse";
 import { currentLinger } from "./linger";
@@ -33,7 +33,7 @@ import { useTouchInput } from "./input";
 /** The Inbox pill's title, which is also how Alt+I finds it on screen. */
 const INBOX_TITLE = "Recent Chats inbox";
 /** How often this host's composers are read for unsent text. */
-const DRAFT_POLL_MS = 2_000;
+const DRAFT_POLL_MS = 3_000;
 const PILL_PAGE_SIZE = 200;
 const PILL_MAX_PAGES = 25;
 
@@ -436,7 +436,8 @@ export function registerPills(client: PluginClientContext): () => void {
   // Unsent text in this host's chats, for the draft mark on the rows (see drafts.ts). Paseo offers no
   // notice when a draft changes, so the composers are read again every few seconds.
   const readDrafts = () => {
-    if (!selfId || typeof client.composers !== "function") return;
+    // Only while the app is in front and a list that shows the mark is on screen.
+    if (!selfId || typeof client.composers !== "function" || !appActive() || !listShown()) return;
     const keys = new Set<string>();
     for (const agentId of knownAgentIds(selfId)) {
       if (client.composers({ agentId }).some((composer) => composer.prompt.trim().length > 0)) keys.add(chatKey(selfId, agentId));

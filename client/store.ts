@@ -8,7 +8,7 @@ import { keepUnread, markRead, markUnread, mergeOverlays, pinChat, pruneOverlay,
 import type { PaseoAgent, PaseoApi } from "./paseo-types";
 import { createPeerDirectory, type Peer, type PeerDirectory } from "./peers";
 import { chatKey, isDelegated, keyHost, PARENT_AGENT_LABEL, type ChatInput, type Overlay, type OverlayEntry } from "./triage";
-import { clearDevicePrefs, readDevicePrefs, readHostColorNames } from "./web";
+import { appActive, clearDevicePrefs, isWebApp, onAppActiveChange, readDevicePrefs, readHostColorNames } from "./web";
 import { agentLabel } from "./format";
 import { DEFAULT_PREFS, parseStoredPrefs, withNormalizedLayout } from "./prefs";
 import { currentHiddenHosts, setHiddenHosts, subscribeHiddenHosts, toggleHiddenHost } from "./host-filter";
@@ -139,11 +139,14 @@ const hostCache = (): Map<string, HostData> =>
 /** Ids of a host's chats as last loaded by any copy of the plugin (not archived); empty until one has loaded. */
 export const knownAgentIds = (hostId: string): string[] => (hostCache().get(hostId)?.agents ?? []).map((agent) => agent.id);
 const RECONCILE_MS = 15_000;
-/** Another device's change shows up here within this time. Only while a surface is mounted. */
-const OVERLAY_REFRESH_MS = 5_000;
+/**
+ * Another device's change shows up here within this time. Only while a surface is mounted and the app is in
+ * front. Phones read less often: each read asks every host, and changes made on the phone itself show at once.
+ */
+const OVERLAY_REFRESH_MS = isWebApp ? 5_000 : 20_000;
 const PREFS_REFRESH_MS = 30_000;
 /** Each host's most recent chats are read again this often, in case its live updates went quiet. */
-const AGENTS_REFRESH_MS = 30_000;
+const AGENTS_REFRESH_MS = isWebApp ? 30_000 : 60_000;
 const STOP_GRACE_MS = 5_000;
 const WRITE_ATTEMPTS = 4;
 
@@ -398,6 +401,18 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
 
   // The host filter lives on this device (host-filter.ts); a change there, from any host's copy, re-lists.
   const stopHiddenHosts = subscribeHiddenHosts(emitNow);
+
+  // Back in front: read everything again at once (the timers were off), and start the timers again.
+  const stopAppState = onAppActiveChange((active) => {
+    if (!started) return;
+    if (!active) {
+      stopTimers();
+      return;
+    }
+    reconcile();
+    for (const entry of observers.values()) void entry.observer.refresh();
+    startTimers();
+  });
 
   function observeHost(hostId: string) {
     try {
@@ -785,6 +800,15 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
   function start() {
     started = true;
     reconcile();
+    startTimers();
+  }
+
+  /**
+   * The timers that read the hosts again. They run only while the app is in front: a phone keeps the plugin
+   * loaded in the background, where these reads would cost battery for a list nobody sees.
+   */
+  function startTimers() {
+    if (reconcileTimer !== undefined || !appActive()) return;
     reconcileTimer = setInterval(reconcile, RECONCILE_MS);
     overlayTimer = setInterval(() => void readOverlay(), OVERLAY_REFRESH_MS);
     prefsRefreshTimer = setInterval(() => void syncPrefs(), PREFS_REFRESH_MS);
@@ -795,7 +819,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     void syncPrefs();
   }
 
-  function stop() {
+  function stopTimers() {
     if (reconcileTimer !== undefined) {
       clearInterval(reconcileTimer);
       reconcileTimer = undefined;
@@ -812,6 +836,10 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
       clearInterval(agentsRefreshTimer);
       agentsRefreshTimer = undefined;
     }
+  }
+
+  function stop() {
+    stopTimers();
     for (const entry of observers.values()) entry.observer.stop();
     observers.clear();
     hostData.clear();
@@ -953,6 +981,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     },
     dispose() {
       stopHiddenHosts();
+      stopAppState();
       if (stopTimer !== undefined) {
         clearTimeout(stopTimer);
         stopTimer = undefined;
