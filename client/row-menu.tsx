@@ -4,10 +4,10 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import * as pluginUi from "@getpaseo/plugin/client/ui";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useFontScale } from "./font-scale";
-import { onDismiss } from "./web";
+import { onContextMenu, onDismiss } from "./web";
 
 export interface MenuItem {
   label: string;
@@ -163,5 +163,29 @@ export function MenuView({
     >
       {body}
     </View>
+  );
+}
+
+/**
+ * Right-click on the element `ref` points at opens `open` instead of the browser's menu (desktop and web).
+ * Checked after every render: the row's element is replaced when its layout changes (an editor opens under
+ * it, a swipe frame comes or goes), and a listener on the old element left the new one with the browser's menu.
+ */
+export function useContextMenu(ref: RefObject<unknown>, open: () => void): void {
+  const latest = useRef(open);
+  latest.current = open;
+  const attached = useRef<{ node: unknown; stop: () => void } | null>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (attached.current?.node === node) return;
+    attached.current?.stop();
+    attached.current = { node, stop: onContextMenu(node, () => latest.current()) };
+  });
+  useEffect(
+    () => () => {
+      attached.current?.stop();
+      attached.current = null;
+    },
+    [],
   );
 }
