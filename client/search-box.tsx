@@ -13,6 +13,7 @@ export function SearchBox({
   onChange,
   placeholder = "Search chats",
   autoFocus = false,
+  focusRequest = 0,
   onEscape,
 }: {
   theme: PluginTheme;
@@ -21,6 +22,8 @@ export function SearchBox({
   onChange(text: string): void;
   placeholder?: string;
   autoFocus?: boolean;
+  /** The field takes focus (its text selected) each time this number changes. */
+  focusRequest?: number;
   /** Escape while typing in the field (desktop and web). */
   onEscape?: () => void;
 }) {
@@ -28,6 +31,13 @@ export function SearchBox({
   const fs = useFontScale();
   const box = useRef<View>(null);
   const [focused, setFocused] = useState(false);
+  const input = useRef<TextInput>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    input.current?.focus();
+    // Select what is there, so typing starts a new search.
+    input.current?.setSelection?.(0, value.length);
+  }, [focusRequest]);
   const latestEscape = useRef(onEscape);
   latestEscape.current = onEscape;
   useEffect(() => onEscapeKey(box.current, () => latestEscape.current?.()), []);
@@ -48,6 +58,7 @@ export function SearchBox({
     >
       <Icon name="Search" size={14} color={theme.colors.foregroundMuted} />
       <TextInput
+        ref={input}
         accessibilityLabel={placeholder}
         placeholder={placeholder}
         placeholderTextColor={theme.colors.foregroundMuted}

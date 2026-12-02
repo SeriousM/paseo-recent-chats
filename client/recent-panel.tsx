@@ -16,7 +16,7 @@ import type { TriageRow } from "./triage";
 import { CardLayer, HostFilter, ledColor, TriageList, type TriageListProps } from "./triage-list";
 import { isEntryGone, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { resolvedView, updateViewMode, useViewMode } from "./view-mode";
-import { attachWheelScroll, excludeFromWindowDrag, isAwayFromChats, openPaseoProjectPicker } from "./web";
+import { attachWheelScroll, excludeFromWindowDrag, isAwayFromChats, onAltKey, openPaseoProjectPicker } from "./web";
 import { useTouchInput } from "./input";
 import { TerminalSearchList } from "./terminal-rows";
 import { TerminalFeed } from "./terminals";
@@ -118,6 +118,18 @@ export function RecentPanel({
   const hiddenHosts = snapshot.hosts.filter((host) => host.hidden);
   const [query, setQuery] = useState("");
   const [showSearch, setShowSearch] = useState(searchOpen);
+  // Alt+S opens the search and puts the cursor in it (desktop and web).
+  const [searchFocus, setSearchFocus] = useState(0);
+  useEffect(
+    () =>
+      onAltKey("KeyS", () => {
+        searchOpen = true;
+        setShowSearch(true);
+        setSearchFocus((count) => count + 1);
+        return true;
+      }),
+    [],
+  );
   const [hostsOpen, setHostsOpen] = useState(false);
   const viewMode = useViewMode();
   const projects = resolvedView(viewMode, compact) === "projects";
@@ -222,6 +234,7 @@ export function RecentPanel({
             onChange={setQuery}
             placeholder={projects ? "Filter projects, workspaces, chats" : "Filter chats"}
             autoFocus
+            focusRequest={searchFocus}
             onEscape={() => {
               searchOpen = false;
               setShowSearch(false);
