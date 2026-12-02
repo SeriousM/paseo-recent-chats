@@ -125,6 +125,16 @@ export interface RecentsStore {
 }
 
 const EMIT_DELAY_MS = 250;
+
+/**
+ * The last complete agents and workspaces of each host, kept while the app runs. Shown while a host loads
+ * again (the list was closed for a while, the host reconnects, or the sidebar moves to another host's copy of
+ * the plugin, whose store starts empty), so the list does not fall back to "Loading chats". On globalThis so
+ * every copy shares it; like peers.ts, change the key with the shape.
+ */
+const HOST_CACHE_KEY = "__paseoRecentChats.hostCache.v1";
+const hostCache = (): Map<string, HostData> =>
+  ((globalThis as Record<string, unknown>)[HOST_CACHE_KEY] ??= new Map<string, HostData>()) as Map<string, HostData>;
 const RECONCILE_MS = 15_000;
 /** Another device's change shows up here within this time. Only while a surface is mounted. */
 const OVERLAY_REFRESH_MS = 5_000;
@@ -287,10 +297,13 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     const hiddenOnline = online.filter((host) => hiddenHosts.includes(host.serverId));
     const hidden = (id: string) => hiddenOnline.length < online.length && hiddenHosts.includes(id);
     for (const host of hosts) {
-      if (host.status !== "online" || hidden(host.serverId)) continue;
-      const data = hostData.get(host.serverId);
+      const reconnecting = host.status === "connecting" || host.status === "idle";
+      if ((host.status !== "online" && !reconnecting) || hidden(host.serverId)) continue;
+      const live = host.status === "online" ? hostData.get(host.serverId) : undefined;
+      // Until a fresh load is complete, the last one stands in.
+      const data = live && !live.loading ? live : (hostCache().get(host.serverId) ?? live);
       if (!data) {
-        loading = true;
+        if (!reconnecting) loading = true;
         continue;
       }
       if (data.loading) loading = true;
@@ -390,6 +403,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
       const observer = createHostObserver(api, (data) => {
         if (observers.get(hostId)?.observer !== observer) return;
         hostData.set(hostId, data);
+        if (!data.loading && !data.error) hostCache().set(hostId, data);
         scheduleEmit();
       });
       observers.set(hostId, { api, observer });

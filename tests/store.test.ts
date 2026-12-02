@@ -33,7 +33,8 @@ vi.mock("../client/host-observer", () => ({
   createHostObserver: (api: { hostId: string }, publish: (data: unknown) => void) => ({
     start() {
       fake.observerStarts.push(api.hostId);
-      publish(fake.hostData.get(api.hostId));
+      // A host without test data stays loading, as a real one does until its first snapshot.
+      publish(fake.hostData.get(api.hostId) ?? { agents: [], workspaces: [], projects: [], loading: true, error: null });
     },
     stop() {},
   }),
@@ -136,6 +137,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   fake.hostData.clear();
+  // The hosts' last data is kept on globalThis between stores (see HOST_CACHE_KEY); each test starts without it.
+  delete (globalThis as Record<string, unknown>)["__paseoRecentChats.hostCache.v1"];
   fake.observerStarts.length = 0;
   fake.clientErrors.clear();
   fake.clients.clear();
@@ -149,6 +152,25 @@ afterEach(() => {
 });
 
 describe("chats in the snapshot", () => {
+  it("shows a host's last loaded chats while it loads again, also in another store (another host's copy)", async () => {
+    fake.hostData.set("a", data([agent("a1")]));
+    const first = storeOn("a");
+    first.store.setHosts([host("a")]);
+    first.store.retain();
+    await settle();
+    first.store.dispose();
+
+    fake.hostData.set("a", { ...data([]), loading: true });
+    const second = storeOn("b");
+    second.store.setHosts([host("a")]);
+    second.store.retain();
+    await settle();
+    const snapshot = second.store.getSnapshot();
+    expect(snapshot.chats.map((chat) => chat.agentId)).toEqual(["a1"]);
+    expect(snapshot.loading).toBe(false);
+    second.store.dispose();
+  });
+
   it("fills names, branch and agent from the workspace, and falls back to the folder name", async () => {
     fake.hostData.set(
       "a",
