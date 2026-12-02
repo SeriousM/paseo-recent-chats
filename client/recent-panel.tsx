@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
 import { moveInHistory, useChatHistory } from "./chat-history";
 import { useOpenChat } from "./open-chat";
+import { useDraftCount } from "./drafts";
 import { useFontScale } from "./font-scale";
 import { scoreRow } from "./fuzzy";
 import { ProjectsView, ViewModeBar } from "./projects-view";
@@ -79,6 +80,7 @@ export function HeaderControls({
 }) {
   const { result } = useRecents();
   const { unread, running } = result.counts;
+  const drafts = useDraftCount();
   const fs = useFontScale();
   return (
     <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
@@ -86,6 +88,11 @@ export function HeaderControls({
         <Text style={{ color: ledColor(theme, result.worstUnread ?? "finished"), fontWeight: "600", fontSize: fs(12) }}>{unread}</Text>
       ) : null}
       {running > 0 ? <Text style={{ color: ledColor(theme, "running"), fontWeight: "600", fontSize: fs(12) }}>{running}</Text> : null}
+      {drafts > 0 ? (
+        <Text accessibilityLabel={`${drafts} unsent draft${drafts === 1 ? "" : "s"}`} style={{ color: theme.colors.statusWarning, fontWeight: "600", fontSize: fs(12) }}>
+          {drafts}
+        </Text>
+      ) : null}
       {children}
       <HistoryButtons theme={theme} target={target} />
     </View>
