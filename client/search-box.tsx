@@ -15,6 +15,7 @@ export function SearchBox({
   autoFocus = false,
   focusRequest = 0,
   onEscape,
+  onListKey,
 }: {
   theme: PluginTheme;
   compact: boolean;
@@ -26,6 +27,8 @@ export function SearchBox({
   focusRequest?: number;
   /** Escape while typing in the field (desktop and web). */
   onEscape?: () => void;
+  /** ↑ and ↓ while typing move through the results, Enter opens the chosen one; true when taken. */
+  onListKey?: (key: "up" | "down" | "enter") => boolean;
 }) {
   const height = compact ? 44 : 32;
   const fs = useFontScale();
@@ -67,6 +70,12 @@ export function SearchBox({
         autoCorrect={false}
         autoCapitalize="none"
         autoFocus={autoFocus}
+        onKeyPress={(event) => {
+          const key = event.nativeEvent.key === "ArrowDown" ? "down" : event.nativeEvent.key === "ArrowUp" ? "up" : null;
+          if (key && onListKey?.(key)) event.preventDefault();
+        }}
+        onSubmitEditing={() => onListKey?.("enter")}
+        blurOnSubmit={false}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         // A plain React Native field: the plugin UI one draws its own frame and green focus ring inside ours.

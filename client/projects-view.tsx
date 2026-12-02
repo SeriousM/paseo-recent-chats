@@ -245,12 +245,18 @@ export function ProjectsView({
   rows,
   rowShared,
   query,
+  selectedKey = null,
+  onVisibleRows,
 }: {
   snapshot: StoreSnapshot;
   rows: readonly TriageRow[];
   rowShared: RowShared;
   /** Search text: the view is filtered to what matches, drawn the same way. */
   query: string;
+  /** The chat chosen with ↑ ↓ from the search field: outlined and scrolled into view. */
+  selectedKey?: string | null;
+  /** The chats shown while searching, top to bottom (the strip, then the tree), for ↑ ↓. */
+  onVisibleRows?: (keys: readonly string[]) => void;
 }) {
   const { theme, compact } = rowShared;
   const { prefs } = snapshot;
@@ -381,6 +387,18 @@ export function ProjectsView({
   const stripColumns = useMemo(() => columnChars(stripShown, prefs.layout), [stripShown, prefs.layout]);
   // The strip's chats are numbered for Alt+Shift+1 … 9 (see numbered.ts).
   useNumberedChats(searching ? [] : stripShown.slice(0, 9).map((row) => row.key));
+  // While searching: the chats in the order they show, for ↑ ↓ from the search field.
+  const searchKeys = useMemo(() => {
+    if (!searching) return "";
+    const keys = new Set(stripShown.map((row) => row.key));
+    for (const host of shownTree) {
+      for (const project of [...host.projects, ...host.quiet]) {
+        for (const workspace of project.workspaces) for (const row of [...workspace.chats, ...workspace.older]) keys.add(row.key);
+      }
+    }
+    return [...keys].join("\n");
+  }, [searching, stripShown, shownTree]);
+  useEffect(() => onVisibleRows?.(searchKeys ? searchKeys.split("\n") : []), [searchKeys, onVisibleRows]);
   const show = prefs.projectsShow;
   const treeLayout = useMemo(() => treeLayoutOf(prefs.layout, show), [prefs.layout, show]);
   const treeLines = useMemo(() => visibleLines(treeLayout), [treeLayout]);
@@ -421,6 +439,7 @@ export function ProjectsView({
       lines={inStrip ? stripLines : treeLines}
       columns={inStrip ? stripColumns : treeColumns}
       current={row.key === openKey}
+      selected={row.key === selectedKey}
       number={number}
       inTree={!inStrip}
     />

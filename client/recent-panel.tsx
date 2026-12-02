@@ -158,7 +158,25 @@ export function RecentPanel({
   );
   const open = (row: TriageRow) => {
     setQuery("");
+    setChosen(null);
     openChat(store, row, target);
+  };
+  // ↑ ↓ in the search field choose a result, Enter opens it (the first one when none is chosen yet).
+  const [visible, setVisible] = useState<readonly string[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const selected = searching && chosen !== null && visible.includes(chosen) ? chosen : null;
+  const listKey = (key: "up" | "down" | "enter"): boolean => {
+    if (!searching || visible.length === 0) return false;
+    if (key === "enter") {
+      const row = result.all.find((candidate) => candidate.key === (selected ?? visible[0]));
+      if (!row) return false;
+      open(row);
+      return true;
+    }
+    const at = selected === null ? -1 : visible.indexOf(selected);
+    const next = key === "down" ? Math.min(visible.length - 1, at + 1) : Math.max(0, at - 1);
+    setChosen(visible[next] ?? null);
+    return true;
   };
   const listProps: TriageListProps = {
     theme,
@@ -176,6 +194,8 @@ export function RecentPanel({
     onSetPinned: store.setPinned,
     onRename: store.renameChat,
     hideHostFilter: true,
+    selectedKey: selected,
+    onVisibleRows: setVisible,
     onShowAll: onShowAll ? () => onShowAll(searching ? searchText : "") : undefined,
   };
   const toggleSearch = () => {
@@ -235,6 +255,7 @@ export function RecentPanel({
             placeholder={projects ? "Filter projects, workspaces, chats" : "Filter chats"}
             autoFocus
             focusRequest={searchFocus}
+            onListKey={listKey}
             onEscape={() => {
               searchOpen = false;
               setShowSearch(false);
@@ -254,6 +275,8 @@ export function RecentPanel({
             query={searchText}
             snapshot={snapshot}
             rows={result.all}
+            selectedKey={selected}
+            onVisibleRows={setVisible}
             rowShared={{
               theme,
               compact: touch,
