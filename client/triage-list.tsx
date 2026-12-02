@@ -14,6 +14,7 @@ import { RenameField } from "./rename-field";
 import { onContextMenu } from "./web";
 import { useFontScale } from "./font-scale";
 import { useHasDraft } from "./drafts";
+import { setTreeStyle, TreeIcon, TreeStyleEditor, treeColor, useTreeStyle, type TreeStyle } from "./tree-style";
 import type { Section } from "../shared/sections";
 import { PROVIDER_ICONS } from "./provider-icons";
 import { copyText, MenuButton, MenuView, type MenuGroups } from "./row-menu";
@@ -621,6 +622,11 @@ function ChatRow({
   };
   useEffect(() => cancelHover, []);
   const [editing, setEditing] = useState(false);
+  // The chat's own icon and colour (synced, like a project's); while the editor is open the row shows its draft.
+  const styleKey = `chat:${row.key}`;
+  const savedStyle = useTreeStyle(styleKey);
+  const [styleDraft, setStyleDraft] = useState<TreeStyle | null>(null);
+  const look = styleDraft ?? savedStyle;
   const rowNode = useRef<View>(null);
   useEffect(() => {
     if (renameNow === undefined || !onRename) return;
@@ -675,6 +681,7 @@ function ChatRow({
                 ? { label: "Open workspace", icon: "FolderOpen", onPress: () => nav.openWorkspace(row.hostId, row.workspaceId as string) }
                 : null,
               onRename ? { label: "Rename", icon: "Pencil", onPress: () => setEditing(true), ...shortcut("Alt+R") } : null,
+              { label: "Icon and color\u2026", icon: "Palette", onPress: () => setStyleDraft(savedStyle ?? {}) },
             ],
             [
               { label: row.pinned ? "Unpin" : "Pin", icon: row.pinned ? "PinOff" : "Pin", onPress: () => onSetPinned(row.key, !row.pinned), ...shortcut("Alt+P") },
@@ -786,12 +793,14 @@ function ChatRow({
     }
     const subs = isTitle ? (row.runningSubAgents ?? 0) : 0;
     const drafted = isTitle && draft;
+    // Its own icon after the title, in its colour (an emoji keeps its own).
+    const marked = isTitle && look !== undefined && Boolean(look.icon || look.emoji || look.color);
     const textNode = (
       <Text
         key={token.id}
         numberOfLines={1}
         style={[
-          subs > 0 || drafted ? { flexShrink: 1, minWidth: 0 } : fixed,
+          subs > 0 || drafted || marked ? { flexShrink: 1, minWidth: 0 } : fixed,
           {
             fontSize: isTitle ? fontSize : smallFont,
             fontFamily: mono ? MONO : undefined,
@@ -804,12 +813,17 @@ function ChatRow({
         {text}
       </Text>
     );
-    if (subs === 0 && !drafted) return textNode;
+    if (subs === 0 && !drafted && !marked) return textNode;
     // A pencil after the title while its composer holds unsent text; running sub-agents that are not
     // listed: a blue "+N".
     return (
       <View key={token.id} style={[fixed, { flexDirection: "row", alignItems: "center", gap: 6 }]}>
         {textNode}
+        {marked ? (
+          <View style={{ flexShrink: 0 }}>
+            <TreeIcon style={look} fallback="MessageSquare" color={treeColor(look, theme) ?? theme.colors.foregroundMuted} size={smallFont + 1} />
+          </View>
+        ) : null}
         {drafted ? (
           <View accessible accessibilityLabel="Unsent draft" style={{ flexShrink: 0 }}>
             <Icon name="PencilLine" size={smallFont} color={theme.colors.accent} />
@@ -963,10 +977,36 @@ function ChatRow({
       {cardShown && !layer ? <FullNamesCard row={row} theme={theme} showHost={showHost} transparency={cardTransparency} /> : null}
     </Pressable>
   );
-  if (!narrow || nested || editing || (!swipeLeft && !swipeRight)) return pressable;
+  const editor = styleDraft ? (
+    <TreeStyleEditor
+      theme={theme}
+      compact={compact}
+      value={styleDraft}
+      fallbackIcon="MessageSquare"
+      onChange={setStyleDraft}
+      onDone={() => {
+        setTreeStyle(styleKey, styleDraft);
+        setStyleDraft(null);
+      }}
+      onCancel={() => setStyleDraft(null)}
+      onReset={() => {
+        setTreeStyle(styleKey, null);
+        setStyleDraft(null);
+      }}
+    />
+  ) : null;
+  if (!narrow || nested || editing || (!swipeLeft && !swipeRight))
+    return editor ? (
+      <View>
+        {pressable}
+        {editor}
+      </View>
+    ) : (
+      pressable
+    );
   // What the swipe does shows behind the row as it slides.
   const hint = swipe < 0 ? swipeLeft && { icon: "Check", label: "Read", color: ledColor(theme, "finished"), end: true } : swipe > 0 ? swipeRight && { icon: "Clock", label: "Later", color: theme.colors.foregroundMuted, end: false } : null;
-  return (
+  const swipeable = (
     <View {...swiper.panHandlers} style={{ position: "relative", overflow: "hidden", borderRadius: 8 }}>
       {hint ? (
         <View
@@ -991,6 +1031,15 @@ function ChatRow({
       ) : null}
       <View style={{ transform: [{ translateX: swipe }], backgroundColor: theme.colors.surface0 }}>{pressable}</View>
     </View>
+  );
+  // The editor sits under the row, outside the swipe area.
+  return editor ? (
+    <View>
+      {swipeable}
+      {editor}
+    </View>
+  ) : (
+    swipeable
   );
 }
 
