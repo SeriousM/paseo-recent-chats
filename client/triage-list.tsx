@@ -11,13 +11,12 @@ import type { StoreSnapshot } from "./store";
 import { hostGroupKey, sectionGroupKey, toggleCollapsed, useCollapsed } from "./collapsed";
 import { useOpenChat } from "./open-chat";
 import { RenameField } from "./rename-field";
-import { onContextMenu } from "./web";
 import { useFontScale } from "./font-scale";
 import { useHasDraft } from "./drafts";
 import { setTreeStyle, TreeIcon, TreeStyleEditor, treeColor, useTreeStyle, type TreeStyle } from "./tree-style";
 import type { Section } from "../shared/sections";
 import { PROVIDER_ICONS } from "./provider-icons";
-import { copyText, MenuButton, MenuView, type MenuGroups } from "./row-menu";
+import { copyText, MenuButton, MenuView, useContextMenu, type MenuGroups } from "./row-menu";
 import { getStore } from "./runtime";
 import { moveInOrder } from "./project-tree";
 import { useNumberedChats, useNumbersShown } from "./numbered";
@@ -713,7 +712,7 @@ function ChatRow({
     : null;
   const latestMenu = useRef(openMenu);
   latestMenu.current = openMenu;
-  useEffect(() => onContextMenu(rowNode.current, () => latestMenu.current?.(null)), []);
+  useContextMenu(rowNode, () => latestMenu.current?.(null));
   const renderToken = (token: RowToken): ReactElement | null => {
     if (token.id === "led")
       return (

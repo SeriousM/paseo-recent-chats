@@ -38,8 +38,8 @@ import { TerminalRow } from "./terminal-rows";
 import { useTerminalList } from "./terminals";
 import { getStore, openPluginSettings } from "./runtime";
 import { currentViewMode, flip, resolvedView, toggleNode, updateViewMode, useViewMode } from "./view-mode";
-import { attachVerticalDrag, onContextMenu } from "./web";
-import { copyText, MenuButton, type MenuGroups } from "./row-menu";
+import { attachVerticalDrag } from "./web";
+import { copyText, MenuButton, useContextMenu, type MenuGroups } from "./row-menu";
 import { usePaseoNavigation } from "./navigation";
 import { RenameField } from "./rename-field";
 import { useFontScale } from "./font-scale";
@@ -61,7 +61,7 @@ function useRowMenu(theme: PluginTheme, compact: boolean, title: string, build: 
   };
   const showRef = useRef(show);
   showRef.current = show;
-  useEffect(() => onContextMenu(row.current, () => showRef.current(null)), []);
+  useContextMenu(row, () => showRef.current(null));
   return {
     row,
     longPress: open ? () => show(null) : undefined,
