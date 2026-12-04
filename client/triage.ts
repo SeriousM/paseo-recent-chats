@@ -37,6 +37,8 @@ export interface ChatInput {
   parentAgentId?: string;
   /** Sub-agents of this chat that are running and not listed (they do not ask you anything). */
   runningSubAgents?: number;
+  /** Messages waiting in the chat's queue on its host (Paseo 0.19 and later). */
+  queued?: number;
 }
 
 export type OverlayEntry = {
@@ -81,6 +83,8 @@ export interface TriageRow {
   children?: TriageRow[];
   /** Sub-agents of this chat that are running and not listed; the row shows them as a blue "+N". */
   runningSubAgents?: number;
+  /** Messages waiting in the chat's queue; the row shows a stack after the title. */
+  queued?: number;
   /**
    * The chat's own light, when it differs from `led`: a chat whose sub-agent asks you something sits in Needs
    * you with the question's light (it counts and sorts as waiting), but its row shows what it does itself.
@@ -237,6 +241,7 @@ function rowBase(chat: ChatInput) {
     released: chat.status === "closed",
     failed: chat.status === "error" || chat.failed === true,
     ...(chat.runningSubAgents ? { runningSubAgents: chat.runningSubAgents } : null),
+    ...(chat.queued ? { queued: chat.queued } : null),
   };
 }
 
