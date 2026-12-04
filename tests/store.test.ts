@@ -11,7 +11,7 @@ const fake = vi.hoisted(() => ({
   observerStarts: [] as string[],
   clientErrors: new Map<string, string>(),
   /** The app hands out the same connection object for a host until it reconnects. */
-  clients: new Map<string, { hostId: string }>(),
+  clients: new Map<string, { hostId: string; agents?: unknown }>(),
   /** The copy earlier versions kept on web and desktop. */
   device: { raw: null as string | null, cleared: 0 },
 }));
@@ -141,6 +141,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   fake.hostData.clear();
+  fake.clients.clear();
   // The hosts' last data is kept on globalThis between stores (see HOST_CACHE_KEY); each test starts without it.
   delete (globalThis as Record<string, unknown>)["__paseoRecentChats.hostCache.v1"];
   fake.observerStarts.length = 0;
@@ -156,6 +157,32 @@ afterEach(() => {
 });
 
 describe("chats in the snapshot", () => {
+  it("counts a chat's queued messages from its host's queue, and stops following it with the store", async () => {
+    fake.hostData.set("a", data([agent("a1", { status: "running" })]));
+    let stopped = 0;
+    fake.clients.set("a", {
+      hostId: "a",
+      agents: {
+        ref: () => ({
+          queue: {
+            subscribe: (listener: (state: { items: unknown[] }) => void) => {
+              listener({ items: [{}, {}] });
+              return () => (stopped += 1);
+            },
+          },
+        }),
+      },
+    });
+    const { store } = storeOn("a");
+    store.setHosts([host("a")]);
+    store.retain();
+    await settle();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(store.getSnapshot().chats.find((chat) => chat.agentId === "a1")?.queued).toBe(2);
+    store.dispose();
+    expect(stopped).toBe(1);
+  });
+
   it("shows a host's last loaded chats while it loads again, also in another store (another host's copy)", async () => {
     fake.hostData.set("a", data([agent("a1")]));
     const first = storeOn("a");

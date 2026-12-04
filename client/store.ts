@@ -147,6 +147,13 @@ const OVERLAY_REFRESH_MS = isWebApp ? 5_000 : 20_000;
 const PREFS_REFRESH_MS = 30_000;
 /** Each host's most recent chats are read again this often, in case its live updates went quiet. */
 const AGENTS_REFRESH_MS = isWebApp ? 30_000 : 60_000;
+/** Chats whose queue is followed: running ones, and those active this recently (newest QUEUE_MAX per host). */
+const QUEUE_WINDOW_MS = 6 * 60 * 60_000;
+const QUEUE_MAX = 30;
+
+type PaseoApiQueue = {
+  subscribe(listener: (state: { items: readonly unknown[] }) => void, options?: { onError?: (error: unknown) => void }): () => void;
+};
 const STOP_GRACE_MS = 5_000;
 const WRITE_ATTEMPTS = 4;
 
@@ -277,6 +284,9 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
   let overlayTimer: ReturnType<typeof setInterval> | undefined;
   let prefsRefreshTimer: ReturnType<typeof setInterval> | undefined;
   let agentsRefreshTimer: ReturnType<typeof setInterval> | undefined;
+  /** chat key -> its queue subscription's stop, and its number of queued messages (only when there are any). */
+  const queueWatchers = new Map<string, () => void>();
+  const queued = new Map<string, number>();
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
   let emitTimer: ReturnType<typeof setTimeout> | undefined;
   let snapshot: StoreSnapshot = buildSnapshot();
@@ -339,7 +349,8 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
         if (isDelegated(agent.labels) && !asksYou(agent)) continue;
         const chat = toChat(host, agent, names);
         const subs = runningSubs.get(agent.id);
-        chats.push(subs ? { ...chat, runningSubAgents: subs } : chat);
+        const waiting = queued.get(chatKey(host.serverId, agent.id));
+        chats.push(subs || waiting ? { ...chat, ...(subs ? { runningSubAgents: subs } : null), ...(waiting ? { queued: waiting } : null) } : chat);
       }
       for (const workspace of data.workspaces) {
         if (workspace.internal || workspace.background) continue;
@@ -392,7 +403,62 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
       emitTimer = undefined;
     }
     snapshot = buildSnapshot();
+    watchQueues();
     for (const listener of [...listeners]) listener();
+  }
+
+  /**
+   * Queued messages live on the host from Paseo 0.19; each chat's queue is followed on its own. Only chats
+   * that can have one are followed (running, or active within QUEUE_WINDOW_MS, the newest QUEUE_MAX per host),
+   * only while the store runs and the app is in front.
+   */
+  function watchQueues() {
+    const wanted = new Map<string, { hostId: string; agentId: string }>();
+    if (started && appActive()) {
+      const now = Date.now();
+      const perHost = new Map<string, number>();
+      const candidates = snapshot.chats
+        .filter((chat) => chat.status === "running" || now - chat.updatedAt < QUEUE_WINDOW_MS)
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+      for (const chat of candidates) {
+        const count = perHost.get(chat.hostId) ?? 0;
+        if (count >= QUEUE_MAX) continue;
+        perHost.set(chat.hostId, count + 1);
+        wanted.set(chatKey(chat.hostId, chat.agentId), { hostId: chat.hostId, agentId: chat.agentId });
+      }
+    }
+    for (const [key, stop] of queueWatchers) {
+      if (wanted.has(key)) continue;
+      stop();
+      queueWatchers.delete(key);
+      if (queued.delete(key)) scheduleEmit();
+    }
+    for (const [key, { hostId, agentId }] of wanted) {
+      if (queueWatchers.has(key)) continue;
+      try {
+        const queue = (hostApi(hostId).agents.ref(agentId) as { queue?: Partial<PaseoApiQueue> }).queue;
+        // A host or app before 0.19 has no queue to follow.
+        if (typeof queue?.subscribe !== "function") {
+          queueWatchers.set(key, () => {});
+          continue;
+        }
+        queueWatchers.set(
+          key,
+          queue.subscribe(
+            (state) => {
+              const count = state.items.length;
+              if ((queued.get(key) ?? 0) === count) return;
+              if (count) queued.set(key, count);
+              else queued.delete(key);
+              scheduleEmit();
+            },
+            { onError: () => {} },
+          ),
+        );
+      } catch {
+        queueWatchers.set(key, () => {});
+      }
+    }
   }
 
   function scheduleEmit() {
@@ -407,6 +473,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     if (!started) return;
     if (!active) {
       stopTimers();
+      watchQueues();
       return;
     }
     reconcile();
@@ -841,6 +908,9 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
   function stop() {
     stopTimers();
     for (const entry of observers.values()) entry.observer.stop();
+    for (const stopWatching of queueWatchers.values()) stopWatching();
+    queueWatchers.clear();
+    queued.clear();
     observers.clear();
     hostData.clear();
     started = false;
