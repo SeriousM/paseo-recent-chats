@@ -15,10 +15,28 @@ export function markUnread(overlay: Overlay, key: string, now: number): Overlay 
   return { ...overlay, [key]: { ...overlay[key], unreadAt: now } };
 }
 
-/** Marked Later and not opened or marked read since. */
-export function isLater(overlay: Overlay, key: string): boolean {
+/** Marked Later, or its reminder is due, and not opened or marked read since. */
+export function isLater(overlay: Overlay, key: string, now = Date.now()): boolean {
   const entry = overlay[key];
-  return entry?.unreadAt !== undefined && entry.unreadAt > (entry.dismissedAt ?? 0);
+  const read = entry?.dismissedAt ?? 0;
+  if (entry?.unreadAt !== undefined && entry.unreadAt > read) return true;
+  return entry?.remindAt !== undefined && entry.remindAt <= now && entry.remindAt > read;
+}
+
+/** Remind me: read now, unread again at `at`. Replaces an earlier reminder. */
+export function remindLater(overlay: Overlay, key: string, at: number, now: number): Overlay {
+  return { ...overlay, [key]: { ...overlay[key], dismissedAt: now, remindAt: at } };
+}
+
+/** Drops a chat's reminder. An entry left with no information is removed. */
+export function cancelReminder(overlay: Overlay, key: string): Overlay {
+  const entry = overlay[key];
+  if (entry?.remindAt === undefined) return overlay;
+  const { remindAt: _remindAt, ...rest } = entry;
+  const next = { ...overlay };
+  if (Object.keys(rest).length === 0) delete next[key];
+  else next[key] = rest;
+  return next;
 }
 
 /**
@@ -55,7 +73,7 @@ export function pruneOverlay(overlay: Overlay, live: ReadonlySet<string> | null,
   if (!live) return overlay;
   const next: Record<string, Overlay[string]> = {};
   for (const [key, entry] of Object.entries(overlay)) {
-    const touched = Math.max(entry.unreadAt ?? 0, entry.dismissedAt ?? 0);
+    const touched = Math.max(entry.unreadAt ?? 0, entry.dismissedAt ?? 0, entry.remindAt ?? 0);
     // A pin never ages out; it goes when the chat does or when it is unpinned.
     const keep = entry.pinnedAt !== undefined || now - touched < PRUNE_AFTER_MS;
     if (live.has(key) && keep) next[key] = entry;
@@ -82,6 +100,8 @@ export function mergeOverlays(copies: readonly Overlay[]): Overlay {
       const unreadAt = Math.max(seen.unreadAt ?? -1, entry.unreadAt ?? -1);
       const dismissedAt = Math.max(seen.dismissedAt ?? -1, entry.dismissedAt ?? -1);
       const pinnedAt = Math.min(seen.pinnedAt ?? Infinity, entry.pinnedAt ?? Infinity);
+      const remindAt = Math.max(seen.remindAt ?? -1, entry.remindAt ?? -1);
+      if (remindAt >= 0) next.remindAt = remindAt;
       if (unreadAt >= 0) next.unreadAt = unreadAt;
       if (dismissedAt >= 0) next.dismissedAt = dismissedAt;
       if (pinnedAt !== Infinity) next.pinnedAt = pinnedAt;

@@ -153,6 +153,7 @@ export const overlaySettings = defineSettings({
           unreadAt: z.number().optional(),
           dismissedAt: z.number().optional(),
           pinnedAt: z.number().optional(),
+          remindAt: z.number().optional(),
         }),
       )
       .default({}),

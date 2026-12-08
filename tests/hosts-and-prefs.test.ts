@@ -164,3 +164,19 @@ describe("pill order", () => {
     expect(pillsInOrder(parsed.pillOrder)).toEqual(["host", "inbox", "later"]);
   });
 });
+
+describe("reminder times", () => {
+  it("offers this evening only while it is an hour away, and Monday only when tomorrow is not Monday", async () => {
+    const { reminderChoices } = await import("../client/format");
+    const thursdayNoon = new Date(2026, 11, 3, 12, 0).getTime();
+    expect(reminderChoices(thursdayNoon).map((choice) => choice.label)).toEqual([
+      "In 1 hour",
+      "This evening (18:00)",
+      "Tomorrow morning (9:00)",
+      "Monday morning (9:00)",
+    ]);
+    const sundayEvening = new Date(2026, 11, 6, 17, 30).getTime();
+    expect(reminderChoices(sundayEvening).map((choice) => choice.label)).toEqual(["In 1 hour", "Tomorrow morning (9:00)"]);
+    expect(new Date(reminderChoices(thursdayNoon)[3]!.at)).toEqual(new Date(2026, 11, 7, 9, 0));
+  });
+});
