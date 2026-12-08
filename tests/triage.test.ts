@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chatTitle, ellipsize, hostColors, parseHostColorNames } from "../client/format";
-import { isLater, keepUnread, markRead, markUnread, pinChat, pruneOverlay, unpinChat } from "../client/overlay";
+import { isLater, keepUnread, markRead, markUnread, pinChat, pruneOverlay, remindLater, setHidden, unpinChat } from "../client/overlay";
 import {
   buildTriage,
   chatKey,
@@ -587,8 +587,7 @@ describe("browsing the visit history", () => {
 });
 
 describe("remind me", () => {
-  it("is read until the reminder is due, then unread at that time until read again", async () => {
-    const { remindLater, markRead } = await import("../client/overlay");
+  it("is read until the reminder is due, then unread at that time until read again", () => {
     const at = NOW + 60 * MIN;
     const snoozed = remindLater({}, "h1:a", at, NOW);
     const before = buildTriage([chat("a", { attention: attention(5) })], snoozed, limits, NOW);
@@ -602,8 +601,7 @@ describe("remind me", () => {
 });
 
 describe("hidden chats", () => {
-  it("leave every section and come after them, uncounted; asking or failing after hiding brings one back", async () => {
-    const { setHidden } = await import("../client/overlay");
+  it("leave every section and come after them, uncounted; asking or failing after hiding brings one back", () => {
     const hidden = setHidden(setHidden({}, "h1:a", true, NOW - 10 * MIN), "h1:b", true, NOW - 10 * MIN);
     const quiet = buildTriage([chat("a", { attention: attention(5) }), chat("b", { status: "running", startedAt: ago(2) }), chat("c")], hidden, limits, NOW);
     expect(ids(quiet.all)).toEqual(["c", "b", "a"]);

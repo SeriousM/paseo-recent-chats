@@ -7,7 +7,7 @@ import type {
 } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import type { PaseoAgentListResult } from "./paseo-types";
 import { getStore } from "./runtime";
 import { HostFilter, isDark, ledColor, TriageList } from "./triage-list";
@@ -16,6 +16,8 @@ import { buildTriage, chatKey, keyHost, nextUp, type TriageResult } from "./tria
 import { isEntryGone, limitsOf, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { directOpener } from "./navigation";
 import { moveInHistory } from "./chat-history";
+import { registerShortcuts } from "./shortcuts";
+import { requestReveal } from "./reveal";
 import { listShown, publishDrafts } from "./drafts";
 import { knownAgentIds } from "./store";
 import { currentHiddenHosts } from "./host-filter";
@@ -192,8 +194,10 @@ function createInboxContent(client: PluginClientContext) {
         }),
       [close, store],
     );
+    // Paseo 0.20 gives the popup a fixed-size canvas and leaves scrolling to it: the header stays, the list
+    // scrolls. In older apps the popup grows with its content and scrolls itself; this shrinks only when bound.
     return (
-      <View ref={root}>
+      <View ref={root} style={{ flexShrink: 1, minHeight: 0, maxHeight: "100%" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 6, paddingTop: 4 }}>
           {manyHosts ? (
             <Pressable
@@ -256,6 +260,7 @@ function createInboxContent(client: PluginClientContext) {
             onToggleGroupByHost={() => store.updatePrefs({ groupByHost: !snapshot.prefs.groupByHost })}
           />
         ) : null}
+        <ScrollView style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 6 }} nestedScrollEnabled>
         <TriageList
           hideHostFilter
           theme={theme}
@@ -284,6 +289,7 @@ function createInboxContent(client: PluginClientContext) {
             client.openScreen({ screenId: RECENT_SCREEN_ID });
           }}
         />
+        </ScrollView>
       </View>
     );
   };
@@ -345,34 +351,39 @@ export function registerPills(client: PluginClientContext): () => void {
     if (next) openChat(store, next, { openScreen: (input) => client.openScreen(input) });
   }
 
-  // Every host's copy listens for the keys; the first to take one wins. Marks and pins are taken only by the
-  // copy of the chat's own host: its store runs while the chat's pills show, a store of another copy may not
-  // be running at all (nothing of its host on screen), and then the change was never saved.
-  const ownChatOnScreen = (): string | null => {
-    const key = currentOpenChat();
-    return key && selfId !== null && keyHost(key) === selfId ? key : null;
-  };
-
-  // Alt+L does the same for the chat open on screen (desktop and web).
-  const stopAltL = onAltKey("KeyL", () => {
-    const key = ownChatOnScreen();
-    if (!key) return false;
-    toggleLater(key);
-    return true;
-  });
-
-  // Alt+I opens (or closes) the Inbox pill's list of the chat on screen.
-  const stopAltI = onAltKey("KeyI", () => pressComposerPill(INBOX_TITLE));
-
-  // Alt+R renames the chat on screen: the Inbox popup opens with that chat's title field.
-  const stopAltR = onAltKey("KeyR", () => {
-    const key = currentOpenChat();
-    if (!key) return false;
-    requestRename(key);
-    if (pressComposerPill(INBOX_TITLE)) return true;
-    requestRename(null);
-    return false;
-  });
+  // The chat shortcuts (shortcuts.ts): Paseo's own keyboard shortcuts on 0.20 and later, else Alt keys on the page.
+  const stopShortcuts = registerShortcuts(client, {
+    pin: (key) => {
+      store.setPinned(key, store.getSnapshot().overlay[key]?.pinnedAt === undefined);
+      return true;
+    },
+    later: (key) => {
+      toggleLater(key);
+      return true;
+    },
+    rename: (key) => {
+      requestRename(key);
+      if (pressComposerPill(INBOX_TITLE)) return true;
+      requestRename(null);
+      return false;
+    },
+    inbox: () => pressComposerPill(INBOX_TITLE),
+    // Focus on the chat's host (every other host switched off), and back to all hosts. Any host already
+    // switched off counts as focused: the next press shows them all.
+    focusHost: (key) => {
+      if (currentHiddenHosts().length > 0) {
+        store.showAllHosts();
+        return true;
+      }
+      if (store.getSnapshot().hosts.length < 2) return false;
+      store.showOnlyHost(keyHost(key));
+      return true;
+    },
+    reveal: (key) => {
+      requestReveal(key);
+      return true;
+    },
+  }, () => selfId);
 
   // Keys open chats the way Paseo does when the sidebar view offers it, else through the go screen.
   const keyTarget = (): OpenTarget => {
@@ -388,29 +399,6 @@ export function registerPills(client: PluginClientContext): () => void {
     const snapshot = store.getSnapshot();
     const rows = buildTriage(snapshot.chats, snapshot.overlay, limitsOf(snapshot.prefs), Date.now(), { linger: currentLinger() }).all;
     openChatByKey(store, rows, key, keyTarget());
-  });
-
-  // Alt+P pins the chat on screen, or unpins it.
-  const stopAltP = onAltKey("KeyP", () => {
-    const key = ownChatOnScreen();
-    if (!key) return false;
-    store.setPinned(key, store.getSnapshot().overlay[key]?.pinnedAt === undefined);
-    return true;
-  });
-
-  // Alt+F focuses on the host of the chat on screen (every other host switched off in the host filter), and
-  // back to all hosts. Any host already switched off counts as focused: the next press shows them all.
-  const stopAltF = onAltKey("KeyF", () => {
-    const snapshot = store.getSnapshot();
-    if (currentHiddenHosts().length > 0) {
-      store.showAllHosts();
-      return true;
-    }
-    const key = currentOpenChat();
-    if (!key || snapshot.hosts.length < 2) return false;
-    const hostId = key.slice(0, key.indexOf(":"));
-    store.showOnlyHost(hostId);
-    return true;
   });
 
   // Alt+Shift+1 … 9 open the first to ninth chat of Needs you as the list on screen numbers them; the numbers
@@ -608,11 +596,7 @@ export function registerPills(client: PluginClientContext): () => void {
     lifetime.abort();
     pillHostId = null;
     unsubscribe();
-    stopAltL();
-    stopAltI();
-    stopAltR();
-    stopAltP();
-    stopAltF();
+    stopShortcuts();
     stopBackForward();
     for (const stop of stopAltDigits) stop();
     stopNumbersShown();
