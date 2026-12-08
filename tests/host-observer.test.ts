@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHostObserver, type HostData } from "../client/host-observer";
+import { agentSignature, createHostObserver, type HostData } from "../client/host-observer";
 import type { PaseoApi } from "../client/paseo-types";
 
 const agent = (id: string, updatedAt: string) => ({ id, updatedAt, archivedAt: null });
@@ -43,5 +43,15 @@ describe("host observer refresh", () => {
     expect(updated.get("a")).toBe("2026-12-02T09:00:00Z");
     expect(updated.get("b")).toBe("2026-12-02T08:00:00Z");
     observer.stop();
+  });
+});
+
+describe("agent signature", () => {
+  it("ignores updates the lists do not show (updatedAt, token counts), not ones they do", () => {
+    const base = { id: "a", title: "t", status: "running", updatedAt: "1", lastUsage: { outputTokens: 1 }, metadata: {} } as never;
+    const tokens = { ...(base as object), updatedAt: "2", lastUsage: { outputTokens: 9 } } as never;
+    const renamed = { ...(base as object), title: "u" } as never;
+    expect(agentSignature(tokens)).toBe(agentSignature(base));
+    expect(agentSignature(renamed)).not.toBe(agentSignature(base));
   });
 });

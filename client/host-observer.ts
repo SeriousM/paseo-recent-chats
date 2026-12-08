@@ -37,6 +37,33 @@ export interface HostObserver {
   stop(): void;
 }
 
+/**
+ * What the lists read from a chat. A running chat sends updates many times a second (its token counts, its
+ * updatedAt); one that changes none of this is kept without redrawing the lists. updatedAt is left out on
+ * purpose: it moves with every update, and the lists use it only as a fallback time.
+ */
+export function agentSignature(agent: PaseoAgent): string {
+  const extra = agent as { metadata?: unknown; labels?: unknown };
+  return JSON.stringify([
+    agent.title,
+    agent.status,
+    agent.activeTurn?.startedAt ?? null,
+    agent.lastUserMessageAt,
+    agent.requiresAttention ?? null,
+    agent.attentionReason ?? null,
+    agent.attentionTimestamp ?? null,
+    agent.pendingPermissions?.length ?? 0,
+    Boolean(agent.lastError),
+    agent.archivedAt ?? null,
+    agent.workspaceId ?? null,
+    agent.cwd,
+    agent.model,
+    agent.provider,
+    extra.labels ?? null,
+    extra.metadata ?? null,
+  ]);
+}
+
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function createHostObserver(api: PaseoApi, publish: (data: HostData) => void): HostObserver {
@@ -84,7 +111,8 @@ export function createHostObserver(api: PaseoApi, publish: (data: HostData) => v
     entries(result: Result): T[];
     key(item: T): string;
     replace(items: Map<string, T>): void;
-    update(event: SessionOutboundMessage, items: Map<string, T>): void;
+    /** Applies a live update; false when nothing the lists show changed (no redraw then). */
+    update(event: SessionOutboundMessage, items: Map<string, T>): boolean | void;
     /** The newest items again, for `refresh`; with `newer`, which of two copies of an item to keep. */
     recent?(): Promise<Result>;
     newer?(fresh: T, held: T): boolean;
@@ -156,9 +184,9 @@ export function createHostObserver(api: PaseoApi, publish: (data: HostData) => v
           update: (event) => {
             if (loading) buffered.push(event);
             else {
-              options.update(event, items);
+              const changed = options.update(event, items);
               options.replace(items);
-              emit();
+              if (changed !== false) emit();
             }
           },
           error: (error) => fail(options.name, error),
@@ -232,8 +260,13 @@ export function createHostObserver(api: PaseoApi, publish: (data: HostData) => v
         update: (event, items) => {
           if (event.type !== "agent_update") return;
           const update = event.payload;
-          if (update.kind === "upsert" && !update.agent.archivedAt) items.set(update.agent.id, update.agent);
-          else items.delete(update.kind === "remove" ? update.agentId : update.agent.id);
+          if (update.kind === "upsert" && !update.agent.archivedAt) {
+            const before = items.get(update.agent.id);
+            items.set(update.agent.id, update.agent);
+            return !before || agentSignature(before) !== agentSignature(update.agent);
+          }
+          items.delete(update.kind === "remove" ? update.agentId : update.agent.id);
+          return true;
         },
         recent: () =>
           api.agents.list({
