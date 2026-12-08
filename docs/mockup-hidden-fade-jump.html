@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recent Chats - Hidden, fading rows, jump to open chat</title>
+<style>
+:root { --page:#0c0d10; --pagemut:#8b92a1; --s0:#16181d; --s1:#1d2027; --s2:#262a33; --bd:#2f3440; --fg:#e7e9ee; --mut:#8b92a1; --acc:#6aa5ff; --ok:#4cc38a; --warn:#f5a524; --dan:#f0616d; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--page); color:#d9dce3; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+.wrap { max-width:1600px; margin:0 auto; padding:22px; }
+h1 { font-size:20px; margin:0 0 4px; }
+h2 { font-size:16px; margin:34px 0 4px; }
+.sub { color:var(--pagemut); margin:0 0 14px; max-width:1000px; }
+.grid { display:flex; flex-wrap:wrap; gap:22px; align-items:flex-start; }
+.opt { width:340px; }
+.opt h3 { margin:0 0 2px; font-size:13px; }
+.opt p { margin:0 0 8px; color:var(--pagemut); font-size:12.5px; min-height:52px; }
+.tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:9px; margin-left:6px; vertical-align:1px; background:#2a2f3a; color:#aab2c2; }
+.tag.rec { background:#1f3b2c; color:#7fdcaa; }
+.panel { background:var(--s1); border:1px solid var(--bd); border-radius:12px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.4); position:relative; }
+.phead { display:flex; align-items:center; gap:6px; padding:7px 8px; border-bottom:1px solid var(--bd); font-size:12px; color:var(--mut); }
+.seg { display:flex; padding:2px; border:1px solid var(--bd); border-radius:8px; }
+.seg span { padding:2px 9px; border-radius:6px; font-size:12px; color:var(--mut); }
+.seg span.on { background:var(--s2); color:var(--fg); }
+.sp { flex:1; }
+.btn { width:24px; height:24px; border-radius:7px; display:inline-flex; align-items:center; justify-content:center; color:var(--mut); border:1px solid transparent; }
+.btn.hot { color:var(--acc); border-color:var(--bd); background:var(--s2); }
+.sec { display:flex; align-items:center; gap:6px; padding:9px 12px 3px; color:var(--mut); font-size:10.5px; text-transform:uppercase; letter-spacing:.07em; font-weight:600; }
+.sec .n { margin-left:auto; font-weight:400; text-transform:none; letter-spacing:0; }
+.row { display:flex; align-items:center; gap:7px; padding:5px 10px 5px 12px; min-height:30px; font-size:13px; }
+.row .age { font:11px ui-monospace,Consolas,monospace; color:var(--mut); width:26px; flex:none; }
+.row .ws { font-size:11.5px; color:var(--mut); width:72px; flex:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.row .t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.row .x { color:var(--mut); font-size:12px; flex:none; }
+.row.cur { background:color-mix(in srgb, var(--ok) 10%, transparent); }
+.st { width:12px; height:12px; flex:none; display:inline-flex; }
+.st svg { width:100%; height:100%; }
+.fg { color:var(--fg); } .mut { color:var(--mut); }
+.fade .t, .fade .ws, .fade .age { opacity:.55; }
+.fade2 { opacity:.5; }
+.menu { position:absolute; right:14px; width:230px; background:var(--s1); border:1px solid var(--bd); border-radius:10px; padding:5px; box-shadow:0 10px 30px rgba(0,0,0,.5); font-size:12.5px; z-index:2; }
+.menu .it { display:flex; gap:8px; align-items:center; padding:5px 9px; border-radius:6px; color:var(--fg); }
+.menu .it.on { background:var(--s2); }
+.menu .it .k { margin-left:auto; color:var(--mut); font-size:11px; }
+.menu hr { border:0; border-top:1px solid var(--bd); margin:4px 2px; }
+.chip { display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:11px; border:1px solid var(--bd); background:var(--s2); color:var(--fg); font-size:11.5px; }
+.float { position:absolute; left:50%; transform:translateX(-50%); bottom:10px; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+.tree .prow { padding:6px 10px 2px; font-size:12px; color:var(--mut); font-weight:600; }
+.tree .wsrow { display:flex; gap:7px; padding:4px 10px 4px 16px; font-size:13px; color:var(--fg); }
+.tree .row { padding-left:32px; }
+.folded { color:var(--mut); font-size:12px; padding:4px 10px 4px 16px; }
+.notes { margin-top:28px; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+.note { background:#14161b; border:1px solid #262a33; border-radius:10px; padding:12px 14px; }
+.note h3 { margin:0 0 6px; font-size:14px; }
+.note ul { margin:0; padding-left:18px; color:#b5bac6; }
+.note li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Hidden chats · fading rows · jump to the open chat</h1>
+<p class="sub">Three ideas from the other sidebar plugins, in the Triage view with the same chats throughout. The green row is the chat on screen.</p>
+
+<h2>3 · Hidden: park a chat without archiving it</h2>
+<p class="sub">Row menu → Hide. A hidden chat leaves every section. It comes back by itself when it asks you something or fails (so nothing is missed), or by hand.</p>
+<div class="grid" id="hidden"></div>
+
+<h2>4 · Fading rows: what needs you stands out</h2>
+<p class="sub">Today unread titles are white and read ones grey. These go further, dimming what does not need you.</p>
+<div class="grid" id="fade"></div>
+
+<h2>5 · Jump to the open chat</h2>
+<p class="sub">When the chat on screen is scrolled out of view or inside a folded group or workspace.</p>
+<div class="grid" id="jump"></div>
+
+<div class="notes">
+  <div class="note"><h3>My picks</h3><ul>
+    <li>3: A (section at the bottom, folded) plus the automatic return when it needs you.</li>
+    <li>4: B (dim running and read rows), as a setting, on by default.</li>
+    <li>5: B (header button that lights up) plus Alt+J; A's floating chip covers rows on the phone.</li>
+  </ul></div>
+  <div class="note"><h3>Things to decide</h3><ul>
+    <li>3: does a hidden chat come back when it simply finishes, or only when it asks or fails?</li>
+    <li>3: in Projects, hidden chats behind a "+N hidden" line per workspace, like "+N older"?</li>
+    <li>4: also dim the pinned section, or keep pinned at full strength?</li>
+  </ul></div>
+</div>
+</div>
+<script>
+const S = {
+  ask:'<svg viewBox="0 0 12 12"><text x="6" y="10.5" text-anchor="middle" font-size="12" font-weight="800" fill="#f5a524">?</text></svg>',
+  done:'<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.5" fill="#6aa5ff"/><path d="M3.6 6.2l1.7 1.6 3.2-3.4" stroke="#0b1220" stroke-width="1.4" fill="none"/></svg>',
+  fail:'<svg viewBox="0 0 12 12"><path d="M6 1 11.5 11H.5z" fill="#f0616d"/><rect x="5.4" y="4.2" width="1.2" height="3.6" fill="#16181d"/><rect x="5.4" y="8.6" width="1.2" height="1.2" fill="#16181d"/></svg>',
+  run:'<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="none" stroke="#4cc38a" stroke-width="1.5" opacity=".35"/><path d="M6 1a5 5 0 0 1 5 5" fill="none" stroke="#4cc38a" stroke-width="1.5"/><circle cx="6" cy="6" r="2.4" fill="#4cc38a"/></svg>',
+  idle:'<svg viewBox="0 0 12 12" opacity=".6"><circle cx="6" cy="6" r="5" fill="none" stroke="#8b92a1" stroke-width="1.3"/><path d="M3.8 6.2l1.5 1.4 2.9-3.1" stroke="#8b92a1" stroke-width="1.3" fill="none"/></svg>',
+};
+const C = {
+  ask:{st:'ask',age:'2m',ws:'auth-fix',t:'Fix login redirect loop',sec:'Needs you',hot:1},
+  fail:{st:'fail',age:'9m',ws:'ci',t:'Pipeline cache warmup',sec:'Needs you',hot:1},
+  done:{st:'done',age:'14m',ws:'main',t:'Release notes for 0.19',sec:'Needs you',hot:1},
+  run1:{st:'run',age:'3m',ws:'voice',t:'Live voice plugin v2',sec:'Running'},
+  run2:{st:'run',age:'11m',ws:'Everything',t:'PR 195 Event Wizard tests',sec:'Running',cur:1},
+  in1:{st:'idle',age:'1d',ws:'settings',t:'Refactor settings tabs',sec:'Inactive'},
+  in2:{st:'idle',age:'2d',ws:'Everything',t:'claude pricing check',sec:'Inactive'},
+  hid1:{st:'idle',age:'3d',ws:'ops',t:'Homelab notes (long-running)',sec:'Hidden'},
+  hid2:{st:'idle',age:'6d',ws:'Everything',t:'IDP Works',sec:'Hidden'},
+};
+const row = (c, cls='') => `<div class="row ${c.cur?'cur':''} ${cls}"><span class="age">${c.age}</span><span class="st">${S[c.st]}</span><span class="ws">${c.ws}</span><span class="t ${c.hot?'fg':'mut'}">${c.t}</span><span class="x">⋮</span></div>`;
+const head = (extra='') => `<div class="phead"><div class="seg"><span>Projects</span><span class="on">Triage</span></div><span class="sp"></span>${extra}<span class="btn">⌕</span><span class="btn">⚙</span><b style="color:#f5a524">3</b><b style="color:#4cc38a">2</b></div>`;
+const list = (keys, opts={}) => { let h='', sec=''; for (const k of keys) { const c=C[k]; if (c.sec!==sec) { sec=c.sec; h+=`<div class="sec">${opts.chev&&sec==='Hidden'?'▸ ':''}${sec}${opts.counts&&opts.counts[sec]?`<span class="n">${opts.counts[sec]}</span>`:''}</div>`; } h+=row(c, opts.cls?opts.cls(c):''); } return h; };
+const opt = (name, rec, text, body) => `<div class="opt"><h3>${name}<span class="tag ${rec?'rec':''}">${rec?'candidate':'option'}</span></h3><p>${text}</p><div class="panel">${body}</div></div>`;
+const base = ['ask','fail','done','run1','run2','in1','in2'];
+
+document.getElementById('hidden').innerHTML = [
+  opt('A · Folded section at the bottom', 1, 'A "Hidden" section after Inactive, folded by default, with its count. Unfold to see or unhide.',
+    head() + list(base) + `<div class="sec">▸ Hidden<span class="n">2</span></div>`),
+  opt('A · unfolded', 0, 'Unfolded: rows are dimmed, the menu offers Unhide.',
+    head() + list([...base,'hid1','hid2'], {cls:c=>c.sec==='Hidden'?'fade2':''}) ),
+  opt('B · Only behind a filter', 0, 'Hidden chats are gone from the list; a toggle in the header (eye) shows them in place, dimmed. Less clutter, easier to forget.',
+    head('<span class="btn">◌</span>') + list(base)),
+  opt('Row menu', 1, 'Hide sits next to Pin. Hidden chats show Unhide instead.',
+    head() + list(base.slice(0,6)) + `<div class="menu" style="top:120px"><div class="it">↗ Open</div><div class="it">✎ Rename <span class="k">Alt+R</span></div><hr><div class="it">📌 Pin <span class="k">Alt+P</span></div><div class="it on">◌ Hide</div><div class="it">⏰ Remind me…</div></div>`),
+].join('');
+
+document.getElementById('fade').innerHTML = [
+  opt('A · Today', 0, 'White title while it needs you, grey otherwise. Age, workspace and status always at full strength.', head() + list(base)),
+  opt('B · Dim running and read rows', 1, 'Running and inactive rows drop to about half strength (status symbol stays bright so running is still seen). Needs you pops.', head() + list(base, {cls:c=>c.hot?'':'fade'})),
+  opt('C · Dim everything but Needs you', 0, 'Running and inactive rows fade as a whole, status symbol included. Strongest focus, but running chats become hard to read.', head() + list(base, {cls:c=>c.hot?'':'fade2'})),
+].join('');
+
+const treeBody = (inner) => `<div class="tree"><div class="prow">▾ paseo-live-voice</div><div class="wsrow">▾ voice</div>${row(C.run1)}<div class="prow">▸ Everything <span class="mut" style="font-weight:400">· 3 chats</span></div><div class="prow">▾ RecentChatsPaseoPlugin</div><div class="wsrow">▾ auth-fix</div>${row(C.ask)}${row(C.done)}<div class="wsrow">▾ settings</div>${row(C.in1)}</div>${inner}`;
+document.getElementById('jump').innerHTML = [
+  opt('A · Floating chip', 0, 'Appears at the bottom while the open chat is out of view; a press unfolds what hides it and scrolls there. Covers a row on small screens.',
+    `<div class="phead"><div class="seg"><span class="on">Projects</span><span>Triage</span></div><span class="sp"></span><span class="btn">⌕</span><span class="btn">⚙</span></div>` + treeBody(`<div style="height:42px"></div><span class="chip float">⤓ Open chat: PR 195 Event Wizard tests</span>`)),
+  opt('B · Header button + Alt+J', 1, 'A crosshair in the header lights up blue while the open chat is out of view (the chat is in the folded "Everything" project here). Press or Alt+J: unfold and scroll to it.',
+    `<div class="phead"><div class="seg"><span class="on">Projects</span><span>Triage</span></div><span class="sp"></span><span class="btn hot" title="Alt+J">⌖</span><span class="btn">⌕</span><span class="btn">⚙</span></div>` + treeBody('')),
+  opt('C · Hint on the folded node', 0, 'The folded project or workspace that holds the open chat gets a green dot; nothing in the header. Quiet, but only helps once you look.',
+    `<div class="phead"><div class="seg"><span class="on">Projects</span><span>Triage</span></div><span class="sp"></span><span class="btn">⌕</span><span class="btn">⚙</span></div>` + treeBody('').replace('▸ Everything', '▸ <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#4cc38a;margin-right:4px"></span>Everything')),
+].join('');
+</script>
+</body>
+</html>
