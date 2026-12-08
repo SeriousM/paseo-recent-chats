@@ -4,7 +4,7 @@
 import { getPaseoClient, type PluginCommandCapabilities, type PluginHostSummary } from "@getpaseo/plugin/client";
 import { settingsRpc } from "@getpaseo/plugin";
 import { createHostObserver, type HostData, type HostObserver } from "./host-observer";
-import { cancelReminder, keepUnread, markRead, markUnread, mergeOverlays, pinChat, pruneOverlay, remindLater, unpinChat } from "./overlay";
+import { cancelReminder, keepUnread, markRead, markUnread, mergeOverlays, pinChat, pruneOverlay, remindLater, setHidden, unpinChat } from "./overlay";
 import type { PaseoAgent, PaseoApi } from "./paseo-types";
 import { createPeerDirectory, type Peer, type PeerDirectory } from "./peers";
 import { chatKey, isDelegated, keyHost, PARENT_AGENT_LABEL, type ChatInput, type Overlay, type OverlayEntry } from "./triage";
@@ -93,6 +93,8 @@ export interface RecentsStore {
   /** Read now, unread again at `at` (epoch ms). */
   remindLater(key: string, at: number): void;
   cancelReminder(key: string): void;
+  /** Hide a chat (the Hidden section) or show it again. */
+  setHidden(key: string, hidden: boolean): void;
   /** Keeps a chat unread at its place `at` while it is only browsed (see browse.ts). */
   keepUnread(key: string, at: number): void;
   /** Pin or unpin a chat. Pinned chats get their own section (first by default). */
@@ -970,6 +972,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     keepUnread: (key, at) => mutate({ keys: [key], apply: (current) => keepUnread(current, key, at) }),
     remindLater: (key, at) => mutate({ keys: [key], apply: (current) => remindLater(current, key, at, Date.now()) }),
     cancelReminder: (key) => mutate({ keys: [key], apply: (current) => cancelReminder(current, key) }),
+    setHidden: (key, hidden) => mutate({ keys: [key], apply: (current) => setHidden(current, key, hidden, Date.now()) }),
     setPinned: (key, pinned) =>
       mutate({ keys: [key], apply: (current) => (pinned ? pinChat(current, key, Date.now()) : unpinChat(current, key)) }),
     updatePrefs,

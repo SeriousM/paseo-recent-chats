@@ -48,6 +48,8 @@ export type OverlayEntry = {
   pinnedAt?: number;
   /** "Remind me": read until then, unread again from then on (until it is read after it). */
   remindAt?: number;
+  /** Hidden: listed only in the folded Hidden section, unless it asks you something or fails after this. */
+  hiddenAt?: number;
 }
 export type Overlay = Readonly<Record<string, OverlayEntry>>;
 
@@ -89,6 +91,8 @@ export interface TriageRow {
   remindAt?: number;
   /** Messages waiting in the chat's queue; the row shows a stack after the title. */
   queued?: number;
+  /** Hidden by the user: listed after every section, in the folded Hidden section. */
+  parked?: boolean;
   /**
    * The chat's own light, when it differs from `led`: a chat whose sub-agent asks you something sits in Needs
    * you with the question's light (it counts and sorts as waiting), but its row shows what it does itself.
@@ -262,6 +266,7 @@ function triageOne(
   const running: TriageRow[] = [];
   const inactive: TriageRow[] = [];
   const pinned: TriageRow[] = [];
+  const parked: TriageRow[] = [];
 
   // Sub-agents that ask you something are listed under their parent, which then waits for you as well.
   // One whose parent is not listed (archived, another host) stands on its own.
@@ -334,6 +339,15 @@ function triageOne(
       };
       inactive.push(row);
     }
+    // Hidden: out of every section, unless it asks you something or failed since it was hidden.
+    const hiddenAt = overlay[key]?.hiddenAt;
+    const needsYouNow = row.bucket === "unread" && (row.led === "permission" || row.led === "error") && row.sortAt > (hiddenAt ?? 0);
+    if (hiddenAt !== undefined && !needsYouNow) {
+      const list = row.bucket === "unread" ? unread : row.bucket === "running" ? running : inactive;
+      list.pop();
+      parked.push({ ...row, pinned: false, parked: true });
+      continue;
+    }
     if (isPinned) pinned.push(row);
   }
 
@@ -364,7 +378,8 @@ function triageOne(
     running: looseRunning,
     inactive: loose(inactive),
   };
-  const rows = sectionOrder.flatMap((section) => shownBy[section]);
+  parked.sort((a, b) => b.sortAt - a.sortAt);
+  const rows = [...sectionOrder.flatMap((section) => shownBy[section]), ...parked];
 
   // A held chat (opened, grey) sits in Needs you but is read: it neither counts nor colours the inbox.
   const waiting = unread.filter((row) => row.led !== "idle");
@@ -375,7 +390,7 @@ function triageOne(
 
   return {
     rows,
-    all: sectionOrder.flatMap((section) => allBy[section]),
+    all: [...sectionOrder.flatMap((section) => allBy[section]), ...parked],
     counts: { unread: waiting.length, running: running.length, inactive: inactive.length },
     pinned: pinnedRows.length,
     hidden: {

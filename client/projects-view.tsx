@@ -34,6 +34,7 @@ import { hostColors, shortCount } from "./format";
 import { CardLayer, HostHeading, isDark, ledColor, TipButton, TriageRowView, useMenuOpener, type RowViewProps } from "./triage-list";
 import { scoreRow } from "./fuzzy";
 import { filterTree } from "./tree-search";
+import { useRevealRequest } from "./reveal";
 import { TerminalRow } from "./terminal-rows";
 import { useTerminalList } from "./terminals";
 import { getStore, openPluginSettings } from "./runtime";
@@ -363,6 +364,29 @@ export function ProjectsView({
         : null,
     [searching, cleanup, rows, listed, prefs.inactiveWindowDays, pinnedWorkspaces, pinnedProjects, prefs.projectOrder, prefs.workspaceOrder, snapshot.workspaces, snapshot.projects, terminals],
   );
+  // Alt+J: unfold the host, project and workspace that hold the chat on screen (and its "+N older").
+  const reveal = useRevealRequest();
+  useEffect(() => {
+    if (!reveal) return;
+    // In the toggled set, folds ("tree", host:, project:, workspace:) mean closed; quiet: and older: mean open.
+    const next = new Set(currentViewMode().toggled);
+    const before = next.size + [...next].join("|");
+    next.delete("tree");
+    for (const host of tree) {
+      for (const project of [...host.projects, ...host.quiet]) {
+        for (const workspace of project.workspaces) {
+          const older = workspace.older.some((row) => row.key === reveal.key);
+          if (!older && !workspace.chats.some((row) => row.key === reveal.key)) continue;
+          if (host.quiet.includes(project)) next.add(`quiet:${host.hostId}`).add("quiet:all");
+          next.delete(`host:${host.hostId}`);
+          next.delete(`project:${project.key}`);
+          next.delete(`workspace:${workspace.key}`);
+          if (older) next.add(`older:${workspace.key}`);
+        }
+      }
+    }
+    if (next.size + [...next].join("|") !== before) updateViewMode({ toggled: [...next] });
+  }, [reveal?.id]);
   const shownTree = useMemo(
     () => (searching ? filterTree(cleanup ? tree : (searchBase ?? full), query) : tree),
     [searching, cleanup, searchBase, full, tree, query],
