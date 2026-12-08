@@ -1392,12 +1392,17 @@ export function TriageList({
   useEffect(() => {
     if (rename) setRenaming(rename.key);
   }, [rename?.id]);
+  // Alt+J on a chat past a section's limit: it is listed too, until the next Alt+J.
+  const revealed = reveal?.key ?? null;
   const shown = useMemo(() => {
     const base = rows ?? result.rows;
-    if (!renaming || base.some((row) => row.key === renaming) || !result.all.some((row) => row.key === renaming)) return base;
-    const keys = new Set(base.map((row) => row.key));
-    return result.all.filter((row) => keys.has(row.key) || row.key === renaming);
-  }, [rows, result, renaming]);
+    const extra = [renaming, revealed].filter(
+      (key): key is string => key !== null && !base.some((row) => row.key === key) && result.all.some((row) => row.key === key),
+    );
+    if (extra.length === 0) return base;
+    const keys = new Set([...base.map((row) => row.key), ...extra]);
+    return result.all.filter((row) => keys.has(row.key));
+  }, [rows, result, renaming, revealed]);
   const { prefs, hostCount, hosts, hostColors: hostColorNames, loading, errors } = snapshot;
   const grouped = prefs.groupByHost && !searching;
   const showHost = hostCount > 1 && !grouped;
