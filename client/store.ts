@@ -10,6 +10,7 @@ import { createPeerDirectory, type Peer, type PeerDirectory } from "./peers";
 import { chatKey, isDelegated, keyHost, PARENT_AGENT_LABEL, type ChatInput, type Overlay, type OverlayEntry } from "./triage";
 import { appActive, clearDevicePrefs, isWebApp, onAppActiveChange, readDevicePrefs, readHostColorNames } from "./web";
 import { agentLabel } from "./format";
+import { MARKS_KEY, readMarks, sameMarks, stampMarks, withMarks, type StampedMarks } from "./chat-marks";
 import { DEFAULT_PREFS, parseStoredPrefs, withNormalizedLayout } from "./prefs";
 import { currentHiddenHosts, setHiddenHosts, subscribeHiddenHosts, toggleHiddenHost } from "./host-filter";
 import { overlaySettings, prefsSettings, type Prefs } from "../shared/settings";
@@ -269,6 +270,10 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
   let prefsError: string | null = null;
   let prefsTimer: ReturnType<typeof setTimeout> | undefined;
   let overlay: Overlay = {};
+  /** Marks this store wrote into chats' metadata, until the hosts report them (see metadataMarks). */
+  const marksWritten = new Map<string, StampedMarks>();
+  /** Hosts that refused chat metadata (before Paseo 0.19): their chats keep their marks in the documents only. */
+  const marksUnsupported = new Set<string>();
   /** serverId -> that host's copy of the read marks, as last read or written. */
   const docs = new Map<string, { revision: string; entries: Overlay }>();
   const docErrors = new Map<string, string>();
@@ -496,6 +501,8 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
       const observer = createHostObserver(api, (data) => {
         if (observers.get(hostId)?.observer !== observer) return;
         hostData.set(hostId, data);
+        // Marks in the chats' metadata come with the agents.
+        overlay = applyPending(stored());
         if (!data.loading && !data.error) hostCache().set(hostId, data);
         scheduleEmit();
       });
@@ -578,7 +585,66 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     return live;
   }
 
-  const stored = (): Overlay => mergeOverlays([...docs.values()].map((doc) => doc.entries));
+  /**
+   * Marks in the chats' own metadata (chat-marks.ts), newest of what the hosts report and what this store
+   * wrote (a write shows before the host's update arrives).
+   */
+  function metadataMarks(): Map<string, StampedMarks> {
+    const marks = new Map<string, StampedMarks>();
+    for (const [hostId, data] of hostData) {
+      for (const agent of data.agents) {
+        const found = readMarks((agent as { metadata?: unknown }).metadata);
+        if (found) marks.set(chatKey(hostId, agent.id), found);
+      }
+    }
+    for (const [key, written] of marksWritten) {
+      const reported = marks.get(key);
+      if (!reported || written.at > reported.at) marks.set(key, written);
+    }
+    return marks;
+  }
+
+  const stored = (): Overlay => withMarks(mergeOverlays([...docs.values()].map((doc) => doc.entries)), metadataMarks());
+
+  /** The agent handle that can store this chat's marks, or null (an app or host before Paseo 0.19). */
+  function marksHandle(key: string): { setMetadata(patch: Record<string, unknown>): Promise<void> } | null {
+    const hostId = keyHost(key);
+    if (marksUnsupported.has(hostId)) return null;
+    try {
+      const handle = hostApi(hostId).agents.ref(key.slice(key.indexOf(":") + 1)) as { setMetadata?: unknown };
+      return typeof handle.setMetadata === "function" ? (handle as { setMetadata(patch: Record<string, unknown>): Promise<void> }) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Writes the marks of `keys` into each chat's metadata, next to the documents (older copies of the plugin
+   * still read those). A host that refuses metadata (before 0.19) is left to the documents from then on.
+   * Marks move into a chat's metadata with its next change, not all at once: a metadata write also moves the
+   * chat's updatedAt, which Paseo's own sidebar may sort by. For the same reason nothing is written when the
+   * marks did not change.
+   */
+  async function writeMarks(keys: readonly string[], after: Overlay): Promise<void> {
+    const now = Date.now();
+    await Promise.all(
+      keys.map(async (key) => {
+        const handle = marksHandle(key);
+        if (!handle) return;
+        const marks = stampMarks(after[key], now);
+        const current = metadataMarks().get(key);
+        if (current && sameMarks(current, marks)) return;
+        marksWritten.set(key, marks);
+        try {
+          await handle.setMetadata({ [MARKS_KEY]: marks });
+        } catch (error) {
+          if (/metadata/i.test(message(error))) marksUnsupported.add(keyHost(key));
+          marksWritten.delete(key);
+        }
+      }),
+    );
+  }
+
   const applyPending = (base: Overlay): Overlay =>
     [...inFlight, ...pendingOps].reduce((current, op) => op.apply(current), base);
 
@@ -714,6 +780,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
           .filter(([hostId, doc]) => !owners.has(hostId) && keys.some((key) => key in doc.entries))
           .map(([hostId]) => hostId);
         let saved = true;
+        await writeMarks(keys, batch.reduce((current, op) => op.apply(current), stored()));
         for (const hostId of owners) saved = (await writeDoc(hostId, batch, keys)) && saved;
         if (saved) for (const hostId of holders) await writeDoc(hostId, batch, keys);
         inFlight = [];
