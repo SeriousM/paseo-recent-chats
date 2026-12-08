@@ -71,10 +71,26 @@ const RESET_KEYS: Record<Exclude<TabId, "version">, readonly (keyof Prefs)[]> = 
     "sectionSort",
     "showTooltip",
     "tooltipTransparency",
+    "dimQuietRows",
   ],
   projects: ["projectsGroupByHost", "chatsPerWorkspace", "staleDays", "projectsShow"],
   sidebar: ["sidebarHeightPhone", "sidebarHeightDesktop", "showInboxPill", "showLaterPill", "showHostPill", "pillOrder", "laterBehavior", "colorOwnMessages"],
 };
+
+/** The shortcuts the plugin takes, listed under Version & help. */
+const SHORTCUTS: readonly (readonly [string, string])[] = [
+  ["Alt+I", "Open or close the Inbox popup. In it: \u2191 \u2193 choose, PgUp PgDn Home End jump, Enter opens."],
+  ["Alt+S", "Search the sidebar list. While typing: \u2191 \u2193 choose a result, Enter opens it, Esc closes."],
+  ["Alt+J", "Show the chat on screen in the sidebar list (unfolds and scrolls to it)."],
+  ["Alt+R", "Rename the chat."],
+  ["Alt+P", "Pin or unpin the chat."],
+  ["Alt+L", "Later: mark the chat unread, or read when it is set aside."],
+  ["Alt+F", "Focus on the chat's host (the others switched off); again: every host."],
+  ["Alt+Shift+1\u20269", "Open the 1st to 9th chat of Needs you (numbers show while Alt+Shift is held)."],
+  ["Alt+\u2190  Alt+\u2192", "Back and forward through the chats and terminals you opened. Mouse back and forward buttons too."],
+  ["Alt+\u2191  Alt+\u2193", "Jump to your previous or next message in the chat."],
+  ["Alt+Home  Alt+End", "Jump to the start or end of the chat."],
+];
 
 /** Window width from which the List and Projects tabs put their preview beside the options. */
 const TWO_COLUMNS_FROM = 900;
@@ -229,6 +245,12 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
 
       <SettingsSection title="Triage view">
         <SettingsCard>
+          <SettingsSwitch
+            label="Dim quiet rows"
+            hint="Running, read and hidden chats recede (their status symbol stays bright), so what needs you stands out. Both views."
+            value={prefs.dimQuietRows}
+            onValueChange={(next) => change({ dimQuietRows: next })}
+          />
           <SettingsSwitch
             label="Group rows by host"
             hint="One heading per host. Chats are limited per host, and the host tag is left out of the rows. The preview shows it."
@@ -501,6 +523,20 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
             value={prefs.autoUpdate}
             onValueChange={(next) => change({ autoUpdate: next })}
           />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Keyboard shortcuts">
+        <SettingsCard>
+          <View style={{ padding: 12, gap: 4 }}>
+            <Text style={muted}>Desktop and web. They act on the chat on screen unless said otherwise.</Text>
+            {SHORTCUTS.map(([keys, what]) => (
+              <View key={keys} style={{ flexDirection: "row", gap: 12, paddingVertical: 3 }}>
+                <Text style={{ width: 150, color: theme.colors.foreground, fontSize: 12.5, fontFamily: Platform.OS === "web" ? "monospace" : undefined }}>{keys}</Text>
+                <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12.5 }}>{what}</Text>
+              </View>
+            ))}
+          </View>
         </SettingsCard>
       </SettingsSection>
 

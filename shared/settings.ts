@@ -71,6 +71,8 @@ export const prefsSettings = defineSettings({
     showHostPill: z.boolean().default(false),
     /** Desktop and web: your own messages in a chat get a tinted bubble, so they are easy to find when scrolling. */
     colorOwnMessages: z.boolean().default(true),
+    /** Running and read rows are dimmed (their status symbol stays bright), so what needs you stands out. */
+    dimQuietRows: z.boolean().default(true),
     /** Order of this plugin's composer pills; ones a newer version adds and this list lacks follow. */
     pillOrder: z.preprocess(knownOnly(PILL_IDS, (id) => id), z.array(z.enum(PILL_IDS))).default([...PILL_IDS]),
     /** What each list row shows, in which order and how long. See shared/layout.ts. */
@@ -154,6 +156,7 @@ export const overlaySettings = defineSettings({
           dismissedAt: z.number().optional(),
           pinnedAt: z.number().optional(),
           remindAt: z.number().optional(),
+          hiddenAt: z.number().optional(),
         }),
       )
       .default({}),

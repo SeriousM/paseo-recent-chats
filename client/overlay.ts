@@ -28,6 +28,18 @@ export function remindLater(overlay: Overlay, key: string, at: number, now: numb
   return { ...overlay, [key]: { ...overlay[key], dismissedAt: now, remindAt: at } };
 }
 
+/** Hide or show a chat again. */
+export function setHidden(overlay: Overlay, key: string, hidden: boolean, now: number): Overlay {
+  const entry = overlay[key];
+  if (hidden) return entry?.hiddenAt !== undefined ? overlay : { ...overlay, [key]: { ...entry, hiddenAt: now } };
+  if (entry?.hiddenAt === undefined) return overlay;
+  const { hiddenAt: _hiddenAt, ...rest } = entry;
+  const next = { ...overlay };
+  if (Object.keys(rest).length === 0) delete next[key];
+  else next[key] = rest;
+  return next;
+}
+
 /** Drops a chat's reminder. An entry left with no information is removed. */
 export function cancelReminder(overlay: Overlay, key: string): Overlay {
   const entry = overlay[key];
@@ -75,7 +87,7 @@ export function pruneOverlay(overlay: Overlay, live: ReadonlySet<string> | null,
   for (const [key, entry] of Object.entries(overlay)) {
     const touched = Math.max(entry.unreadAt ?? 0, entry.dismissedAt ?? 0, entry.remindAt ?? 0);
     // A pin never ages out; it goes when the chat does or when it is unpinned.
-    const keep = entry.pinnedAt !== undefined || now - touched < PRUNE_AFTER_MS;
+    const keep = entry.pinnedAt !== undefined || entry.hiddenAt !== undefined || now - touched < PRUNE_AFTER_MS;
     if (live.has(key) && keep) next[key] = entry;
   }
   return Object.keys(next).length === Object.keys(overlay).length ? overlay : next;
@@ -102,6 +114,8 @@ export function mergeOverlays(copies: readonly Overlay[]): Overlay {
       const pinnedAt = Math.min(seen.pinnedAt ?? Infinity, entry.pinnedAt ?? Infinity);
       const remindAt = Math.max(seen.remindAt ?? -1, entry.remindAt ?? -1);
       if (remindAt >= 0) next.remindAt = remindAt;
+      const hiddenAt = Math.min(seen.hiddenAt ?? Infinity, entry.hiddenAt ?? Infinity);
+      if (hiddenAt !== Infinity) next.hiddenAt = hiddenAt;
       if (unreadAt >= 0) next.unreadAt = unreadAt;
       if (dismissedAt >= 0) next.dismissedAt = dismissedAt;
       if (pinnedAt !== Infinity) next.pinnedAt = pinnedAt;

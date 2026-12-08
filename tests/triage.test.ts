@@ -600,3 +600,18 @@ describe("remind me", () => {
     expect(readAgain.rows[0]).toMatchObject({ bucket: "inactive" });
   });
 });
+
+describe("hidden chats", () => {
+  it("leave every section and come after them, uncounted; asking or failing after hiding brings one back", async () => {
+    const { setHidden } = await import("../client/overlay");
+    const hidden = setHidden(setHidden({}, "h1:a", true, NOW - 10 * MIN), "h1:b", true, NOW - 10 * MIN);
+    const quiet = buildTriage([chat("a", { attention: attention(5) }), chat("b", { status: "running", startedAt: ago(2) }), chat("c")], hidden, limits, NOW);
+    expect(ids(quiet.all)).toEqual(["c", "b", "a"]);
+    expect(quiet.all.filter((row) => row.parked).map((row) => row.agentId)).toEqual(["b", "a"]);
+    expect(quiet.counts).toMatchObject({ unread: 0, running: 0 });
+    const asks = buildTriage([chat("a", { attention: { reason: "permission", at: ago(1) } })], hidden, limits, NOW);
+    expect(asks.rows[0]).toMatchObject({ bucket: "unread", led: "permission" });
+    expect(asks.rows[0]?.parked).toBeUndefined();
+    expect(setHidden(hidden, "h1:a", false, NOW)["h1:a"]).toBeUndefined();
+  });
+});

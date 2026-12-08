@@ -6,7 +6,8 @@ import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
 import { moveInHistory, useChatHistory } from "./chat-history";
-import { useOpenChat } from "./open-chat";
+import { currentOpenChat, useOpenChat } from "./open-chat";
+import { requestReveal } from "./reveal";
 import { useDraftCount } from "./drafts";
 import { useFontScale } from "./font-scale";
 import { scoreRow } from "./fuzzy";
@@ -133,6 +134,17 @@ export function RecentPanel({
         searchOpen = true;
         setShowSearch(true);
         setSearchFocus((count) => count + 1);
+        return true;
+      }),
+    [],
+  );
+  // Alt+J shows the chat on screen in the list: what hides it unfolds and its row scrolls into view.
+  useEffect(
+    () =>
+      onAltKey("KeyJ", () => {
+        const key = currentOpenChat();
+        if (!key) return false;
+        requestReveal(key);
         return true;
       }),
     [],

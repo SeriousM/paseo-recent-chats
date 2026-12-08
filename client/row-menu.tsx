@@ -13,7 +13,10 @@ export interface MenuItem {
   label: string;
   /** Lucide icon name. */
   icon: string;
-  onPress(): void | Promise<void>;
+  /** Left out for an item that opens `submenu`. */
+  onPress?(): void | Promise<void>;
+  /** Opens these items in place of the menu, with a Back row first. */
+  submenu?: MenuGroups;
   /** Shown in red, like Paseo's archive items. */
   danger?: boolean;
   /** Small text at the right end. */
@@ -90,15 +93,17 @@ export function MenuView({
   const fs = useFontScale();
   const toast = useToast();
   const [confirming, setConfirming] = useState<MenuItem | null>(null);
+  const [sub, setSub] = useState<MenuItem | null>(null);
   const node = useRef<View>(null);
   useEffect(() => onDismiss(node.current, onClose), [onClose]);
   const run = (item: MenuItem) => {
     onClose();
     void Promise.resolve()
-      .then(() => item.onPress())
+      .then(() => item.onPress?.())
       .catch((error: unknown) => toast.error(`${item.label} failed: ${error instanceof Error ? error.message : String(error)}`));
   };
-  const visible = groups.map((group) => group.filter((item): item is MenuItem => Boolean(item))).filter((group) => group.length > 0);
+  const shownGroups: MenuGroups = sub?.submenu ? [[{ label: "Back", icon: "ChevronLeft", onPress: () => setSub(null) }], ...sub.submenu] : groups;
+  const visible = shownGroups.map((group) => group.filter((item): item is MenuItem => Boolean(item))).filter((group) => group.length > 0);
   const row = (item: MenuItem, onPress: () => void) => (
     <Pressable
       key={item.label}
@@ -117,6 +122,7 @@ export function MenuView({
       <Icon name={item.icon} size={14} color={item.danger ? theme.colors.statusDanger : theme.colors.foregroundMuted} />
       <Text style={{ flex: 1, fontSize: fs(13), color: item.danger ? theme.colors.statusDanger : theme.colors.foreground }}>{item.label}</Text>
       {item.hint ? <Text style={{ fontSize: fs(11), color: theme.colors.foregroundMuted }}>{item.hint}</Text> : null}
+      {item.submenu ? <Icon name="ChevronRight" size={13} color={theme.colors.foregroundMuted} /> : null}
     </Pressable>
   );
   const body: ReactNode = confirming ? (
@@ -130,7 +136,14 @@ export function MenuView({
   ) : (
     visible.map((group, index) => (
       <View key={index} style={index > 0 ? { borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 4, paddingTop: 4 } : null}>
-        {group.map((item) => row(item, () => (item.confirm ? setConfirming(item) : run(item))))}
+        {group.map((item) =>
+          row(item, () => {
+            if (item.submenu) setSub(item);
+            else if (item.label === "Back" && sub) setSub(null);
+            else if (item.confirm) setConfirming(item);
+            else run(item);
+          }),
+        )}
       </View>
     ))
   );

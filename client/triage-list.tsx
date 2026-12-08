@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
+import { cloneElement, createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactElement, type ReactNode } from "react";
 import * as pluginUi from "@getpaseo/plugin/client/ui";
 import { Animated, Easing, PanResponder, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
 import { chatTitle, formatReminder, hostColors, reminderChoices, withAlpha } from "./format";
@@ -14,6 +14,7 @@ import { useOpenChat } from "./open-chat";
 import { RenameField } from "./rename-field";
 import { useFontScale } from "./font-scale";
 import { useHasDraft } from "./drafts";
+import { useRevealRequest } from "./reveal";
 import { setTreeStyle, TreeIcon, TreeStyleEditor, treeColor, useTreeStyle, type TreeStyle } from "./tree-style";
 import type { Section } from "../shared/sections";
 import { PROVIDER_ICONS } from "./provider-icons";
@@ -29,12 +30,18 @@ const CARD_DELAY_MS = 450;
 const SWIPE_DONE = 72;
 const SWIPE_MAX = 120;
 
-const HEADINGS: Record<Section, string> = {
+type ListSection = Section | "hidden";
+
+const HEADINGS: Record<ListSection, string> = {
+  hidden: "Hidden",
   pinned: "Pinned",
   unread: "Needs you",
   running: "Running",
   inactive: "Inactive",
 };
+
+/** How strongly a quiet row (running, read, hidden) recedes. */
+const DIM_OPACITY = 0.55;
 
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" });
 
@@ -638,6 +645,19 @@ function ChatRow({
   const [styleDraft, setStyleDraft] = useState<TreeStyle | null>(null);
   const look = styleDraft ?? savedStyle;
   const rowNode = useRef<View>(null);
+  // Alt+J: the row of the chat on screen scrolls into view, once the list unfolded it.
+  const reveal = useRevealRequest();
+  useEffect(() => {
+    if (!reveal || reveal.key !== row.key) return;
+    const timer = setTimeout(
+      () => (rowNode.current as unknown as { scrollIntoView?(options: object): void } | null)?.scrollIntoView?.({ block: "center" }),
+      80,
+    );
+    return () => clearTimeout(timer);
+  }, [reveal?.id]);
+  // Running and read rows recede (the status symbol stays bright), so what needs you stands out.
+  const dimQuiet = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().prefs.dimQuietRows);
+  const dim = dimQuiet && (row.bucket !== "unread" || row.led === "idle");
   useEffect(() => {
     if (renameNow === undefined || !onRename) return;
     setEditing(true);
@@ -699,16 +719,24 @@ function ChatRow({
                 ? { label: "Mark as read", icon: "Check", onPress: () => onMarkRead([row.key]) }
                 : { label: "Later (mark unread)", icon: "Clock", onPress: () => onMarkUnread(row.key), ...shortcut("Alt+L") },
             ],
-            // Remind me: read now, back in Needs you at the chosen time.
             [
-              ...reminderChoices(Date.now()).map((choice) => ({
-                label: `Remind me: ${choice.label}`,
+              // Remind me: read now, back in Needs you at the chosen time.
+              {
+                label: "Remind me",
                 icon: "AlarmClock",
-                onPress: () => store.remindLater(row.key, choice.at),
-              })),
-              row.remindAt !== undefined
-                ? { label: "Cancel reminder", icon: "AlarmClockOff", hint: formatReminder(row.remindAt, Date.now()), onPress: () => store.cancelReminder(row.key) }
-                : null,
+                hint: row.remindAt !== undefined ? formatReminder(row.remindAt, Date.now()) : undefined,
+                submenu: [
+                  reminderChoices(Date.now()).map((choice) => ({
+                    label: choice.label,
+                    icon: "AlarmClock",
+                    onPress: () => store.remindLater(row.key, choice.at),
+                  })),
+                  [row.remindAt !== undefined ? { label: "Cancel reminder", icon: "AlarmClockOff", onPress: () => store.cancelReminder(row.key) } : null],
+                ],
+              },
+              row.parked
+                ? { label: "Unhide", icon: "Eye", onPress: () => store.setHidden(row.key, false) }
+                : { label: "Hide", icon: "EyeOff", onPress: () => store.setHidden(row.key, true) },
             ],
             [
               {
@@ -953,7 +981,12 @@ function ChatRow({
         {lines.map((line, index) =>
           index === 0 || hasContent(line) ? (
             <View key={index} style={[styles.line, index === 0 ? null : { paddingLeft: indent }]}>
-              {line.map(renderToken)}
+              {line.map((token) => {
+                const node = renderToken(token);
+                if (!node || !dim || token.id === "led") return node;
+                const style = (node.props as { style?: unknown }).style;
+                return cloneElement(node as ReactElement<{ style?: unknown }>, { style: [style, { opacity: DIM_OPACITY }] });
+              })}
             </View>
           ) : null,
         )}
@@ -1338,6 +1371,19 @@ export function TriageList({
   onVisibleRows,
 }: TriageListProps) {
   const folded = useCollapsed();
+  // Alt+J: unfold the host and section that hide the chat on screen.
+  const reveal = useRevealRequest();
+  useEffect(() => {
+    if (!reveal) return;
+    const row = result.all.find((candidate) => candidate.key === reveal.key);
+    if (!row) return;
+    const grouped = prefs.groupByHost;
+    const hostKey = hostGroupKey(row.hostId);
+    if (grouped && folded.has(hostKey)) toggleCollapsed(hostKey);
+    const section: ListSection = row.parked ? "hidden" : row.pinned ? "pinned" : row.bucket;
+    const sectionKey = sectionGroupKey(section, grouped ? row.hostId : null);
+    if (section !== "unread" && (section === "hidden" ? !folded.has(sectionKey) : folded.has(sectionKey))) toggleCollapsed(sectionKey);
+  }, [reveal?.id]);
   // Highlighted wherever the list is shown: the chat whose composer is on screen.
   const openKey = useOpenChat();
   // Alt+R on a chat the list leaves out (past a section's limit, or in a folded section or host): it is listed,
@@ -1469,11 +1515,15 @@ export function TriageList({
       : shown.filter((row) => row.bucket === "unread" && !(grouped && folded.has(hostGroupKey(row.hostId)))).slice(0, 9).map((row) => row.key);
   const numberOf = new Map(numbered.map((key, index) => [key, index + 1]));
   const headingsShown = prefs.groupHeadings && !searching;
+  const sectionOf = (row: TriageRow): ListSection => (row.parked ? "hidden" : row.pinned ? "pinned" : row.bucket);
+  // Hidden starts folded: its entry in the folded set means it was opened.
+  const isFolded = (section: ListSection, key: string) => (section === "hidden" ? !folded.has(key) : folded.has(key));
+  const parkedCount = shown.filter((row) => row.parked).length;
   const visibleKeys = shown
     .filter((row) => {
-      const section = row.pinned ? "pinned" : row.bucket;
+      const section = sectionOf(row);
       const hostFolded = grouped && folded.has(hostGroupKey(row.hostId));
-      const sectionFolded = headingsShown && section !== "unread" && folded.has(sectionGroupKey(section, grouped ? row.hostId : null));
+      const sectionFolded = headingsShown && section !== "unread" && isFolded(section, sectionGroupKey(section, grouped ? row.hostId : null));
       return !hostFolded && !sectionFolded;
     })
     .map((row) => row.key)
@@ -1503,15 +1553,15 @@ export function TriageList({
         shown.map((row, index) => {
           const previous = shown[index - 1];
           const hostChanged = grouped && previous?.hostId !== row.hostId;
-          const section = row.pinned ? "pinned" : row.bucket;
-          const previousSection = previous ? (previous.pinned ? "pinned" : previous.bucket) : null;
+          const section = sectionOf(row);
+          const previousSection = previous ? sectionOf(previous) : null;
           const hostKey = hostGroupKey(row.hostId);
           const hostFolded = grouped && folded.has(hostKey);
           const headings = prefs.groupHeadings && !searching;
           const sectionKey = sectionGroupKey(section, grouped ? row.hostId : null);
           // Needs you never folds away: it is what the list is for.
           const foldable = section !== "unread";
-          const sectionFolded = headings && foldable && folded.has(sectionKey);
+          const sectionFolded = headings && foldable && isFolded(section, sectionKey);
           return (
             <Fragment key={row.key}>
               {hostChanged ? (
@@ -1565,20 +1615,22 @@ export function TriageList({
                     <View style={{ width: 12 }} />
                   )}
                   {/* Same icons as the sort toggle in the settings; pressing it switches the direction. */}
+                  {section === "hidden" ? null : (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${HEADINGS[section]}, ${prefs.sectionSort[section]} first. Switch.`}
-                    onPress={() => onToggleSort(section)}
+                    accessibilityLabel={`${HEADINGS[section]}, ${prefs.sectionSort[section as Section]} first. Switch.`}
+                    onPress={() => onToggleSort(section as Section)}
                     hitSlop={compact ? 12 : 6}
                     style={({ pressed }) => ({ padding: 2, borderRadius: 4, opacity: pressed ? 0.5 : 1 })}
                   >
                     <Icon
-                      name={prefs.sectionSort[section] === "oldest" ? "ArrowDownNarrowWide" : "ArrowDownWideNarrow"}
+                      name={prefs.sectionSort[section as Section] === "oldest" ? "ArrowDownNarrowWide" : "ArrowDownWideNarrow"}
                       size={compact ? 14 : 12}
                       color={theme.colors.foregroundMuted}
                     />
                   </Pressable>
-                  <Text style={styles.heading}>{HEADINGS[section]}</Text>
+                  )}
+                  <Text style={styles.heading}>{section === "hidden" ? `${HEADINGS.hidden} \u00B7 ${parkedCount}` : HEADINGS[section]}</Text>
                 </HeadingRow>
               ) : null}
               {(hostFolded || sectionFolded) && row.key !== renaming ? null : (
