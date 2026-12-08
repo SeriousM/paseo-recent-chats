@@ -157,6 +157,31 @@ afterEach(() => {
 });
 
 describe("chats in the snapshot", () => {
+  it("takes a chat's marks from its metadata over the documents, and writes changes to both", async () => {
+    const MARKS = "paseo-recent-chats.marks";
+    fake.hostData.set("a", data([agent("a1", { metadata: { [MARKS]: { at: 5, pinnedAt: 3 } } }), agent("a2")]));
+    const written: unknown[] = [];
+    fake.clients.set("a", {
+      hostId: "a",
+      agents: { ref: () => ({ setMetadata: async (patch: unknown) => void written.push(patch) }) },
+    });
+    const settings = fakeRpc();
+    settings.docs.overlay.values = { entries: { "a:a1": { dismissedAt: 9 } } };
+    const { store, docs } = storeOn("a", settings);
+    store.setHosts([host("a")]);
+    store.retain();
+    await settle();
+    // Metadata wins over the old document entry of a1.
+    expect(store.getSnapshot().overlay["a:a1"]).toEqual({ pinnedAt: 3 });
+    const pinnedAt = Date.now();
+    store.setPinned("a:a2", true);
+    await settle();
+    expect(written.at(-1)).toMatchObject({ [MARKS]: { pinnedAt } });
+    expect(docs.overlay.writes.at(-1)).toMatchObject({ entries: { "a:a2": { pinnedAt } } });
+    expect(store.getSnapshot().overlay["a:a2"]).toEqual({ pinnedAt });
+    store.dispose();
+  });
+
   it("counts a chat's queued messages from its host's queue, and stops following it with the store", async () => {
     fake.hostData.set("a", data([agent("a1", { status: "running" })]));
     let stopped = 0;
