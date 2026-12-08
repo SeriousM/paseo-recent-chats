@@ -494,21 +494,36 @@ export function selectedTerminalIds(): string[] {
   return ids;
 }
 
+const TERMINAL_WATCH_KEY = "__paseoRecentChats.terminalWatch.v1";
+const TERMINAL_WATCH_MS = 1_500;
+
 /**
  * Calls `onSelected` with a terminal's id each time its tab becomes the selected one on screen (web and
- * desktop). Plugins are not told which terminal is shown, so this reads Paseo's tab row (its test ids), twice
- * a second; it does nothing once Paseo changes that. Returns a cleanup.
+ * desktop). Plugins are not told which terminal is shown, so this reads Paseo's tab row (its test ids) every
+ * 1.5 s while the window is shown. Every host's copy of the plugin asks for it, but one timer serves them all
+ * (on globalThis): the newest copy's handler runs. Returns a cleanup.
  */
 export function watchSelectedTerminals(onSelected: (terminalId: string) => void): () => void {
   if (Platform.OS !== "web" || typeof document === "undefined" || typeof document.querySelectorAll !== "function") return () => {};
-  let selected = new Set<string>();
-  const check = () => {
-    const now = new Set(selectedTerminalIds());
-    for (const id of now) if (!selected.has(id)) onSelected(id);
-    selected = now;
+  const holder = globalThis as unknown as Record<string, { handlers: ((id: string) => void)[]; timer: ReturnType<typeof setInterval> | null; selected: Set<string> } | undefined>;
+  const shared = (holder[TERMINAL_WATCH_KEY] ??= { handlers: [], timer: null, selected: new Set() });
+  shared.handlers.push(onSelected);
+  if (!shared.timer) {
+    shared.timer = setInterval(() => {
+      if ((document as unknown as { hidden?: boolean }).hidden) return;
+      const now = new Set(selectedTerminalIds());
+      const handler = shared.handlers[shared.handlers.length - 1];
+      for (const id of now) if (!shared.selected.has(id)) handler?.(id);
+      shared.selected = now;
+    }, TERMINAL_WATCH_MS);
+  }
+  return () => {
+    shared.handlers = shared.handlers.filter((handler) => handler !== onSelected);
+    if (shared.handlers.length === 0 && shared.timer) {
+      clearInterval(shared.timer);
+      shared.timer = null;
+    }
   };
-  const timer = setInterval(check, 500);
-  return () => clearInterval(timer);
 }
 
 /**

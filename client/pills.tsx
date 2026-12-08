@@ -36,6 +36,8 @@ import { useTouchInput } from "./input";
 const INBOX_TITLE = "Recent Chats inbox";
 /** How often this host's composers are read for unsent text. */
 const DRAFT_POLL_MS = 3_000;
+/** How many of a host's newest chats are checked for drafts. */
+const DRAFT_CHATS = 30;
 /** How often the composer of a chat opened from the list is checked for typing. */
 const BROWSE_POLL_MS = 1_000;
 const PILL_PAGE_SIZE = 200;
@@ -426,10 +428,15 @@ export function registerPills(client: PluginClientContext): () => void {
   // Unsent text in this host's chats, for the draft mark on the rows (see drafts.ts). Paseo offers no
   // notice when a draft changes, so the composers are read again every few seconds.
   const readDrafts = () => {
-    // Only while the app is in front and a list that shows the mark is on screen.
+    // Only while the app is in front and a list that shows the mark is on screen, and only in the copy of the
+    // host whose chat is on screen: drafts are typed into the chat on screen, so other hosts' stay as they were.
     if (!selfId || typeof client.composers !== "function" || !appActive() || !listShown()) return;
+    const open = currentOpenChat();
+    if (open && keyHost(open) !== selfId) return;
     const keys = new Set<string>();
-    for (const agentId of knownAgentIds(selfId)) {
+    const ids = knownAgentIds(selfId, DRAFT_CHATS);
+    if (open && !ids.includes(open.slice(open.indexOf(":") + 1))) ids.push(open.slice(open.indexOf(":") + 1));
+    for (const agentId of ids) {
       if (client.composers({ agentId }).some((composer) => composer.prompt.trim().length > 0)) keys.add(chatKey(selfId, agentId));
     }
     publishDrafts(selfId, keys);
