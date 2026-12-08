@@ -1,6 +1,7 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import * as pluginUi from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { RowToken } from "../shared/layout";
 import { pillsInOrder, type PillId, type Prefs } from "../shared/settings";
@@ -78,19 +79,24 @@ const RESET_KEYS: Record<Exclude<TabId, "version">, readonly (keyof Prefs)[]> = 
 };
 
 /** The shortcuts the plugin takes, listed under Version & help. */
-const SHORTCUTS: readonly (readonly [string, string])[] = [
-  ["Alt+I", "Open or close the Inbox popup. In it: \u2191 \u2193 choose, PgUp PgDn Home End jump, Enter opens."],
-  ["Alt+S", "Search the sidebar list. While typing: \u2191 \u2193 choose a result, Enter opens it, Esc closes."],
-  ["Alt+J", "Show the chat on screen in the sidebar list (unfolds and scrolls to it)."],
-  ["Alt+R", "Rename the chat."],
-  ["Alt+P", "Pin or unpin the chat."],
-  ["Alt+L", "Later: mark the chat unread, or read when it is set aside."],
-  ["Alt+F", "Focus on the chat's host (the others switched off); again: every host."],
+// The first seven are Paseo shortcuts on 0.20 and later (shortcuts.ts): their keys show as set on this device.
+const SHORTCUT_LIST: readonly (readonly [string, string, string?])[] = [
+  ["Alt+I", "Open or close the Inbox popup. In it: \u2191 \u2193 choose, PgUp PgDn Home End jump, Enter opens.", "inbox"],
+  ["Alt+S", "Search the sidebar list. While typing: \u2191 \u2193 choose a result, Enter opens it, Esc closes.", "search"],
+  ["Alt+J", "Show the chat on screen in the sidebar list (unfolds and scrolls to it).", "reveal"],
+  ["Alt+R", "Rename the chat.", "rename"],
+  ["Alt+P", "Pin or unpin the chat.", "pin"],
+  ["Alt+L", "Later: mark the chat unread, or read when it is set aside.", "later"],
+  ["Alt+F", "Focus on the chat's host (the others switched off); again: every host.", "focus-host"],
   ["Alt+Shift+1\u20269", "Open the 1st to 9th chat of Needs you (numbers show while Alt+Shift is held)."],
   ["Alt+\u2190  Alt+\u2192", "Back and forward through the chats and terminals you opened. Mouse back and forward buttons too."],
   ["Alt+\u2191  Alt+\u2193", "Jump to your previous or next message in the chat."],
   ["Alt+Home  Alt+End", "Jump to the start or end of the chat."],
 ];
+
+/** Paseo's shortcut badge (0.20 and later), showing an action's keys as set on this device. */
+const ShortcutKeys: ComponentType<{ action: string }> | null =
+  "Shortcut" in pluginUi && typeof pluginUi.Shortcut === "function" ? (pluginUi.Shortcut as ComponentType<{ action: string }>) : null;
 
 /** Window width from which the List and Projects tabs put their preview beside the options. */
 const TWO_COLUMNS_FROM = 900;
@@ -529,10 +535,20 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
       <SettingsSection title="Keyboard shortcuts">
         <SettingsCard>
           <View style={{ padding: 12, gap: 4 }}>
-            <Text style={muted}>Desktop and web. They act on the chat on screen unless said otherwise.</Text>
-            {SHORTCUTS.map(([keys, what]) => (
-              <View key={keys} style={{ flexDirection: "row", gap: 12, paddingVertical: 3 }}>
-                <Text style={{ width: 150, color: theme.colors.foreground, fontSize: 12.5, fontFamily: Platform.OS === "web" ? "monospace" : undefined }}>{keys}</Text>
+            <Text style={muted}>
+              {ShortcutKeys
+                ? "Desktop and web. They act on the chat on screen. The first seven can be changed in Paseo's Settings \u2192 Shortcuts."
+                : "Desktop and web. They act on the chat on screen unless said otherwise."}
+            </Text>
+            {SHORTCUT_LIST.map(([keys, what, action]) => (
+              <View key={keys} style={{ flexDirection: "row", gap: 12, paddingVertical: 3, alignItems: "center" }}>
+                <View style={{ width: 150 }}>
+                  {ShortcutKeys && action ? (
+                    <ShortcutKeys action={action} />
+                  ) : (
+                    <Text style={{ color: theme.colors.foreground, fontSize: 12.5, fontFamily: Platform.OS === "web" ? "monospace" : undefined }}>{keys}</Text>
+                  )}
+                </View>
                 <Text style={{ flex: 1, color: theme.colors.foregroundMuted, fontSize: 12.5 }}>{what}</Text>
               </View>
             ))}

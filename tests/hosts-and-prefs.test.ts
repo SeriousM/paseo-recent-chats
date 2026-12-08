@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { reminderChoices } from "../client/format";
 import { DEFAULT_PREFS, parseStoredPrefs } from "../client/prefs";
 import { toggleHiddenHost } from "../client/host-filter";
 
@@ -166,8 +167,7 @@ describe("pill order", () => {
 });
 
 describe("reminder times", () => {
-  it("offers this evening only while it is an hour away, and Monday only when tomorrow is not Monday", async () => {
-    const { reminderChoices } = await import("../client/format");
+  it("offers this evening only while it is an hour away, and Monday only when tomorrow is not Monday", () => {
     const thursdayNoon = new Date(2026, 11, 3, 12, 0).getTime();
     expect(reminderChoices(thursdayNoon).map((choice) => choice.label)).toEqual([
       "In 1 hour",

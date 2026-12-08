@@ -37,3 +37,40 @@ export function useRevealRequest(): { key: string; id: number } | null {
     () => shared().request,
   );
 }
+
+// Alt+S: open the list's search and put the cursor in it. A counter on globalThis, for the same reason.
+const SEARCH_KEY = "__paseoRecentChats.searchRequest.v1";
+
+interface SharedSearch {
+  count: number;
+  listeners: Set<() => void>;
+}
+
+function search(scope: object = globalThis): SharedSearch {
+  const holder = scope as Record<string, SharedSearch | undefined>;
+  return (holder[SEARCH_KEY] ??= { count: 0, listeners: new Set() });
+}
+
+export function requestSearch(): void {
+  const state = search();
+  state.count += 1;
+  for (const listener of [...state.listeners]) {
+    try {
+      listener();
+    } catch {
+      // Another copy's failing listener must not keep the rest from updating.
+    }
+  }
+}
+
+/** Grows by one with each request; 0 before the first. */
+export function useSearchRequest(): number {
+  return useSyncExternalStore(
+    (listener) => {
+      const state = search();
+      state.listeners.add(listener);
+      return () => void state.listeners.delete(listener);
+    },
+    () => search().count,
+  );
+}

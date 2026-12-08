@@ -6,8 +6,8 @@ import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
 import { moveInHistory, useChatHistory } from "./chat-history";
-import { currentOpenChat, useOpenChat } from "./open-chat";
-import { requestReveal } from "./reveal";
+import { useOpenChat } from "./open-chat";
+import { useSearchRequest } from "./reveal";
 import { useDraftCount } from "./drafts";
 import { useFontScale } from "./font-scale";
 import { scoreRow } from "./fuzzy";
@@ -18,7 +18,7 @@ import type { TriageRow } from "./triage";
 import { CardLayer, HostFilter, ledColor, TriageList, type TriageListProps } from "./triage-list";
 import { isEntryGone, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { resolvedView, updateViewMode, useViewMode } from "./view-mode";
-import { attachWheelScroll, excludeFromWindowDrag, isAwayFromChats, onAltKey, openPaseoProjectPicker } from "./web";
+import { attachWheelScroll, excludeFromWindowDrag, isAwayFromChats, openPaseoProjectPicker } from "./web";
 import { useTouchInput } from "./input";
 import { TerminalSearchList } from "./terminal-rows";
 import { TerminalFeed } from "./terminals";
@@ -126,29 +126,15 @@ export function RecentPanel({
   const hiddenHosts = snapshot.hosts.filter((host) => host.hidden);
   const [query, setQuery] = useState("");
   const [showSearch, setShowSearch] = useState(searchOpen);
-  // Alt+S opens the search and puts the cursor in it (desktop and web).
+  // Alt+S (see shortcuts.ts) opens the search and puts the cursor in it.
+  const searchRequest = useSearchRequest();
   const [searchFocus, setSearchFocus] = useState(0);
-  useEffect(
-    () =>
-      onAltKey("KeyS", () => {
-        searchOpen = true;
-        setShowSearch(true);
-        setSearchFocus((count) => count + 1);
-        return true;
-      }),
-    [],
-  );
-  // Alt+J shows the chat on screen in the list: what hides it unfolds and its row scrolls into view.
-  useEffect(
-    () =>
-      onAltKey("KeyJ", () => {
-        const key = currentOpenChat();
-        if (!key) return false;
-        requestReveal(key);
-        return true;
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (!searchRequest) return;
+    searchOpen = true;
+    setShowSearch(true);
+    setSearchFocus((count) => count + 1);
+  }, [searchRequest]);
   const [hostsOpen, setHostsOpen] = useState(false);
   const viewMode = useViewMode();
   const projects = resolvedView(viewMode, compact) === "projects";
