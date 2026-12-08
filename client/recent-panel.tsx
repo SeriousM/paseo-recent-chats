@@ -129,8 +129,11 @@ export function RecentPanel({
   // Alt+S (see shortcuts.ts) opens the search and puts the cursor in it.
   const searchRequest = useSearchRequest();
   const [searchFocus, setSearchFocus] = useState(0);
+  // Only requests made while this list is mounted: an earlier one must not open the search on the next mount.
+  const handledSearch = useRef(searchRequest);
   useEffect(() => {
-    if (!searchRequest) return;
+    if (searchRequest === handledSearch.current) return;
+    handledSearch.current = searchRequest;
     searchOpen = true;
     setShowSearch(true);
     setSearchFocus((count) => count + 1);

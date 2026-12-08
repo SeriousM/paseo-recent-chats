@@ -37,15 +37,17 @@ export function registerShortcuts(
   selfId: () => string | null,
 ): () => void {
   if (nativeShortcuts(client)) {
+    // Every action takes the focused chat, also search: a global action did not run from a chat in Paseo 0.20.
     const cleanups = SHORTCUTS.flatMap((shortcut) => [
-      shortcut.command === "search"
-        ? client.addAction({ id: shortcut.id, title: shortcut.title, icon: "Search", context: "global", run: () => requestSearch() })
-        : client.addAction({
-            id: shortcut.id,
-            title: shortcut.title,
-            context: "agent",
-            run: ({ agent }) => void run[shortcut.command as ChatCommand](chatKey(agent.hostId, agent.id)),
-          }),
+      client.addAction({
+        id: shortcut.id,
+        title: shortcut.title,
+        context: "agent",
+        run: ({ agent }) => {
+          if (shortcut.command === "search") requestSearch();
+          else run[shortcut.command](chatKey(agent.hostId, agent.id));
+        },
+      }),
       client.addKeybinding({ action: shortcut.id, combo: shortcut.combo }),
     ]);
     return () => {

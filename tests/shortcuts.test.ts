@@ -35,6 +35,7 @@ describe("chat shortcuts", () => {
     expect(actions.size).toBe(SHORTCUTS.length);
     actions.get("pin")?.run?.({ agent: { hostId: "h2", id: "a1" } });
     expect(calls).toEqual(["pin h2:a1"]);
+    expect(actions.get("search")?.context).toBe("agent");
     stop();
     expect(actions.size).toBe(0);
   });
