@@ -3,7 +3,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
 import * as pluginUi from "@getpaseo/plugin/client/ui";
 import { Animated, Easing, PanResponder, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
-import { chatTitle, hostColors, withAlpha } from "./format";
+import { chatTitle, formatReminder, hostColors, reminderChoices, withAlpha } from "./format";
 import { columnChars, phoneLines, tokenMono, tokenText, tokenValue, visibleLines } from "./row-layout";
 import { openPluginSettings } from "./runtime";
 import type { Bucket, Led, TriageResult, TriageRow } from "./triage";
@@ -699,6 +699,17 @@ function ChatRow({
                 ? { label: "Mark as read", icon: "Check", onPress: () => onMarkRead([row.key]) }
                 : { label: "Later (mark unread)", icon: "Clock", onPress: () => onMarkUnread(row.key), ...shortcut("Alt+L") },
             ],
+            // Remind me: read now, back in Needs you at the chosen time.
+            [
+              ...reminderChoices(Date.now()).map((choice) => ({
+                label: `Remind me: ${choice.label}`,
+                icon: "AlarmClock",
+                onPress: () => store.remindLater(row.key, choice.at),
+              })),
+              row.remindAt !== undefined
+                ? { label: "Cancel reminder", icon: "AlarmClockOff", hint: formatReminder(row.remindAt, Date.now()), onPress: () => store.cancelReminder(row.key) }
+                : null,
+            ],
             [
               {
                 label: "Reload session",
@@ -804,6 +815,7 @@ function ChatRow({
     const subs = isTitle ? (row.runningSubAgents ?? 0) : 0;
     const drafted = isTitle && draft;
     const waiting = isTitle ? (row.queued ?? 0) : 0;
+    const reminder = isTitle ? row.remindAt : undefined;
     // Its own icon after the title, in its colour (an emoji keeps its own).
     const marked = isTitle && look !== undefined && Boolean(look.icon || look.emoji || look.color);
     const textNode = (
@@ -811,7 +823,7 @@ function ChatRow({
         key={token.id}
         numberOfLines={1}
         style={[
-          subs > 0 || drafted || marked || waiting > 0 ? { flexShrink: 1, minWidth: 0 } : fixed,
+          subs > 0 || drafted || marked || waiting > 0 || reminder !== undefined ? { flexShrink: 1, minWidth: 0 } : fixed,
           {
             fontSize: isTitle ? fontSize : smallFont,
             fontFamily: mono ? MONO : undefined,
@@ -824,7 +836,7 @@ function ChatRow({
         {text}
       </Text>
     );
-    if (subs === 0 && !drafted && !marked && waiting === 0) return textNode;
+    if (subs === 0 && !drafted && !marked && waiting === 0 && reminder === undefined) return textNode;
     // A pencil after the title while its composer holds unsent text; running sub-agents that are not
     // listed: a blue "+N".
     return (
@@ -833,6 +845,12 @@ function ChatRow({
         {marked ? (
           <View style={{ flexShrink: 0 }}>
             <TreeIcon style={look} fallback="MessageSquare" color={treeColor(look, theme) ?? theme.colors.foregroundMuted} size={smallFont + 1} />
+          </View>
+        ) : null}
+        {reminder !== undefined ? (
+          <View accessible accessibilityLabel={`Reminder at ${formatReminder(reminder, Date.now())}`} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 3 }}>
+            <Icon name="AlarmClock" size={smallFont} color={theme.colors.foregroundMuted} />
+            <Text style={{ fontSize: smallFont, color: theme.colors.foregroundMuted }}>{formatReminder(reminder, Date.now())}</Text>
           </View>
         ) : null}
         {waiting > 0 ? (

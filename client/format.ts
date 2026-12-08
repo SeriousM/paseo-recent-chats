@@ -101,3 +101,32 @@ export function shortCount(count: number): string {
 
 /** The colour names a project or workspace can take: Paseo's host palette. */
 export const TREE_COLORS = Object.keys(HOST_PALETTE);
+
+/** The reminder times the row menu offers at `now` (local time): in 1 hour, this evening, tomorrow and Monday morning. */
+export function reminderChoices(now: number): { label: string; at: number }[] {
+  const at = (days: number, hour: number) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + days);
+    date.setHours(hour, 0, 0, 0);
+    return date.getTime();
+  };
+  const choices = [{ label: "In 1 hour", at: now + 3_600_000 }];
+  // This evening only while it is at least an hour away.
+  if (at(0, 18) - now >= 3_600_000) choices.push({ label: "This evening (18:00)", at: at(0, 18) });
+  choices.push({ label: "Tomorrow morning (9:00)", at: at(1, 9) });
+  const day = new Date(now).getDay();
+  // Next Monday; skipped when tomorrow is Monday (already offered).
+  const toMonday = ((8 - day) % 7) || 7;
+  if (toMonday > 1) choices.push({ label: "Monday morning (9:00)", at: at(toMonday, 9) });
+  return choices;
+}
+
+/** When a reminder is due, short: "14:30" today, "Tue 9:00" within a week, else "12.12. 9:00". */
+export function formatReminder(at: number, now: number): string {
+  const date = new Date(at);
+  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const today = new Date(now);
+  if (date.toDateString() === today.toDateString()) return time;
+  if (at - now < 6 * 86_400_000) return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()]} ${time}`;
+  return `${date.getDate()}.${date.getMonth() + 1}. ${time}`;
+}

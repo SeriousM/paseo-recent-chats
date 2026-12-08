@@ -585,3 +585,18 @@ describe("browsing the visit history", () => {
     expect(isLater(read, "h1:a")).toBe(false);
   });
 });
+
+describe("remind me", () => {
+  it("is read until the reminder is due, then unread at that time until read again", async () => {
+    const { remindLater, markRead } = await import("../client/overlay");
+    const at = NOW + 60 * MIN;
+    const snoozed = remindLater({}, "h1:a", at, NOW);
+    const before = buildTriage([chat("a", { attention: attention(5) })], snoozed, limits, NOW);
+    expect(before.rows[0]).toMatchObject({ bucket: "inactive", remindAt: at });
+    const due = buildTriage([chat("a")], snoozed, limits, at + MIN);
+    expect(due.rows[0]).toMatchObject({ bucket: "unread", led: "finished", sortAt: at });
+    expect(due.rows[0]?.remindAt).toBeUndefined();
+    const readAgain = buildTriage([chat("a")], markRead(snoozed, ["h1:a"], at + 2 * MIN), limits, at + 3 * MIN);
+    expect(readAgain.rows[0]).toMatchObject({ bucket: "inactive" });
+  });
+});

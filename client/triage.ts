@@ -46,6 +46,8 @@ export type OverlayEntry = {
   dismissedAt?: number;
   /** Set while the chat is pinned: it is listed in the Pinned section, whatever its state. */
   pinnedAt?: number;
+  /** "Remind me": read until then, unread again from then on (until it is read after it). */
+  remindAt?: number;
 }
 export type Overlay = Readonly<Record<string, OverlayEntry>>;
 
@@ -83,6 +85,8 @@ export interface TriageRow {
   children?: TriageRow[];
   /** Sub-agents of this chat that are running and not listed; the row shows them as a blue "+N". */
   runningSubAgents?: number;
+  /** A reminder still ahead: the chat turns unread again then. */
+  remindAt?: number;
   /** Messages waiting in the chat's queue; the row shows a stack after the title. */
   queued?: number;
   /**
@@ -133,7 +137,9 @@ function unreadState(
   const cutoff = now - limits.unreadExpiryDays * DAY_MS;
   const fresh = (at: number) => at > dismissedAt && at >= cutoff;
   const native = chat.attention && fresh(chat.attention.at) ? chat.attention : null;
-  const manualAt = entry?.unreadAt !== undefined && fresh(entry.unreadAt) ? entry.unreadAt : null;
+  const laterAt = entry?.unreadAt !== undefined && fresh(entry.unreadAt) ? entry.unreadAt : null;
+  const remindAt = entry?.remindAt !== undefined && entry.remindAt <= now && entry.remindAt > dismissedAt ? entry.remindAt : null;
+  const manualAt = laterAt === null ? remindAt : remindAt === null ? laterAt : Math.min(laterAt, remindAt);
   if (!native && manualAt === null) return null;
   const sortAt = Math.min(native ? native.at : Infinity, manualAt ?? Infinity);
   const led: Led = native
@@ -277,7 +283,12 @@ function triageOne(
   for (const chat of chats) {
     if (chat.parentAgentId && present.has(chat.parentAgentId)) continue;
     const key = chatKey(chat.hostId, chat.agentId);
-    const base = { ...rowBase(chat), ...(childrenOf.has(key) ? { children: childrenOf.get(key) } : null) };
+    const remindAt = overlay[key]?.remindAt;
+    const base = {
+      ...rowBase(chat),
+      ...(childrenOf.has(key) ? { children: childrenOf.get(key) } : null),
+      ...(remindAt !== undefined && remindAt > now ? { remindAt } : null),
+    };
     const pinnedAt = overlay[key]?.pinnedAt;
     const isPinned = pinnedAt !== undefined;
     const asking = childrenOf.get(key);
