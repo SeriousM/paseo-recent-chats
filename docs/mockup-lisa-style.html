@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recent Chats × Lisa's style — pick what you like</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#141417;--panel2:#1b1b1f;--line:#26262c;--fg:#ececf1;--mut:#8b8b96;--dim:#5c5c66;
+--blue:#5b9cf5;--amber:#f5b83d;--red:#f2645a;--green:#4cc38a;--violet:#a78bfa;--orange:#f59e3d;--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 "Segoe UI",Inter,system-ui,sans-serif}
+header.page{padding:28px 32px 8px;max-width:1500px;margin:auto}h1{font-size:22px;margin:0 0 6px}h2{font-size:17px;margin:0}
+.lead{color:var(--mut);max-width:900px}
+section{max-width:1500px;margin:26px auto;padding:0 32px}
+.sechead{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}.sechead .tag{font:600 12px var(--mono);color:var(--violet)}
+.why{color:var(--mut);margin:2px 0 12px;max-width:1000px}
+.opts{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.opt{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;width:380px;transition:border-color .15s}
+.opt:hover{border-color:#3a3a44}.opt.sel{border-color:var(--blue);box-shadow:0 0 0 3px #5b9cf533}
+.opt .lbl{display:flex;justify-content:space-between;align-items:center;margin:0 2px 8px;font-weight:600}
+.opt .lbl small{font-weight:400;color:var(--mut)}.opt .note{color:var(--mut);font-size:12.5px;margin:8px 2px 0}
+.opt .pick{font:600 11px var(--mono);padding:2px 7px;border-radius:99px;background:var(--panel2);color:var(--mut)}
+.opt.sel .pick{background:var(--blue);color:#06101f}
+.sb{background:#0e0e11;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:13px}
+/* shared bits */
+.mono{font-family:var(--mono)}.mut{color:var(--mut)}.dim{color:var(--dim)}.g{color:var(--green)}.r{color:var(--red)}
+.cnt{display:inline-flex;gap:8px;font-weight:600;font-size:13px}.cnt .q{color:var(--amber)}.cnt .e{color:var(--red)}.cnt .u{color:var(--blue)}
+.hdr{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}.hdr b{font-size:14px}.hdr .sp{flex:1}.ico{color:var(--mut);font-size:14px}
+.search{margin:4px 10px 8px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--dim);background:#121215}
+.seg{display:flex;margin:0 10px 8px;background:#121215;border:1px solid var(--line);border-radius:9px;padding:3px}
+.seg span{flex:1;text-align:center;padding:5px 0;border-radius:6px;color:var(--mut);font-size:12.5px}.seg span.on{background:#26262c;color:var(--fg);font-weight:600}
+.seg span i{font-style:normal;color:var(--dim);margin-left:4px}
+/* group headers */
+.grp{display:flex;align-items:center;gap:8px;padding:7px 10px 7px 12px;background:#141418;border-top:1px solid var(--line);border-left:3px solid transparent;font-weight:650}
+.grp .chip{font:600 11px var(--mono);background:#26262c;color:var(--mut);border-radius:99px;padding:1px 7px}.grp .sp{flex:1}.grp .act{color:var(--dim);font-weight:400}
+.grp.plain{background:none;border-left:none;font:600 11px var(--mono);letter-spacing:.06em;color:var(--mut);text-transform:uppercase;padding:9px 12px 4px}
+/* rows */
+.row{display:flex;gap:9px;padding:6px 10px 6px 12px;align-items:flex-start;position:relative}
+.row:hover{background:#17171b}.row.cur{background:#1c1c22}.row.cur::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--blue)}
+.row .st{width:16px;flex:none;display:flex;justify-content:center;padding-top:2px}
+.row .body{flex:1;min-width:0}.row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t.unread{font-weight:650}.row .meta{font:12px var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.row .reply{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.row .cu{font-size:12px;color:#b9b9c4;margin-top:2px;line-height:1.35}.row .cu b{color:var(--violet);font-weight:600;font-size:11px;margin-right:4px}
+.row .age{color:var(--dim);font-size:12px;flex:none;padding-top:1px}.row .more{color:var(--dim);flex:none;padding-top:1px}
+.row.one{align-items:center;padding:4px 10px 4px 12px;min-height:28px}.row.one .ws{color:var(--mut);font-size:12px;flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.one .age{width:26px;padding:0}.row.one .st{padding:0}
+.row.quiet .t,.row.quiet .meta,.row.quiet .reply{opacity:.62}
+.marks{display:inline-flex;gap:5px;margin-left:6px;vertical-align:1px;font-size:11px}
+/* status glyphs */
+.led{width:8px;height:8px;border-radius:50%;display:inline-block;margin-top:4px}
+.spin{width:12px;height:12px;border:2px solid var(--violet);border-right-color:transparent;border-radius:50%;display:inline-block;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.gq{color:var(--amber);font-size:13px;line-height:1;display:inline-flex}.qi{vertical-align:-2px}.ge{color:var(--red);font-size:13px;line-height:1;display:inline-flex}.gu{width:8px;height:8px;border-radius:50%;background:var(--blue);display:inline-block;margin-top:4px}
+.go{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--dim);display:inline-block;margin-top:4px}
+/* popup */
+.pop{background:#18181c;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px}
+.pop h3{margin:0 0 2px;font-size:15px}.pop .sub{color:var(--mut);font-size:12px;margin-bottom:8px}
+.card{border-radius:9px;padding:9px 10px;margin-bottom:6px;background:#1f1f24}.card.ask{background:#2a2417}.card.err{background:#2b1b1b}
+.card .ti{font-weight:650}.card .ti span{font-weight:400;color:#cfcfd6}.card .m{color:var(--mut);font-size:12px}
+.card pre{font:12px var(--mono);color:#cfcfd6;margin:6px 0;white-space:pre-wrap}.card.err pre{color:var(--red)}
+.btns{display:flex;gap:6px;margin-top:6px}.btn{border-radius:7px;padding:4px 12px;font-weight:600;font-size:12.5px;border:1px solid var(--line);color:var(--fg)}
+.btn.deny{border-color:var(--red);color:var(--red)}.btn.allow{background:var(--blue);border-color:var(--blue);color:#06101f}.btn.ghost{color:var(--mut)}
+/* footer bar & composer */
+.composer{border:1px solid var(--line);border-radius:12px;background:#121215;padding:10px;color:var(--dim)}
+.pills{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.pill{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:12px;color:var(--mut)}
+.pill.hot{border-color:#5b4a8a;color:var(--violet)}
+.fbar{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);padding:6px 4px;border-top:1px solid var(--line)}
+.cucard{border:1px solid #3b3260;background:#191628;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12.5px}
+.cucard b{color:var(--violet)}
+/* picks bar */
+#picks{position:sticky;bottom:0;background:#0f0f13ee;border-top:1px solid var(--line);padding:12px 32px;display:flex;gap:14px;align-items:center;backdrop-filter:blur(6px)}
+#picks code{font:13px var(--mono);color:var(--fg);background:var(--panel2);padding:4px 8px;border-radius:6px;flex:1}
+#copy{background:var(--blue);color:#06101f;border:0;border-radius:7px;padding:7px 14px;font-weight:700;cursor:pointer}
+table.cmp{border-collapse:collapse;width:100%;max-width:1200px;font-size:13px}table.cmp td,table.cmp th{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+table.cmp th{color:var(--mut);font-weight:600}.win{color:var(--green);font-weight:600}.lose{color:var(--dim)}
+</style></head><body>
+<header class="page">
+<h1>Recent Chats × Lisa's Workspace Organizer — pick what you like</h1>
+<p class="lead">Each section is one decision. Click a card to pick it; your picks collect at the bottom, ready to paste back to me.
+Lisa's rows are <b>workspaces</b>; ours are <b>chats</b>. Every option below keeps chats as the row, because that's what you use.</p>
+</header>
+<main id="app"></main>
+<div id="picks"><span class="mut">Your picks</span><code id="pickout"></code><button id="copy">Copy</button></div>
+<script>
+const C=[
+ {t:"Pretix",p:"Everything",pc:"var(--orange)",ws:"master",m:"claude-opus-5-5",d:"",age:"now",st:"run",cur:1,reply:"Adding the ticket export endpoint; tests are running…",cu:null},
+ {t:"Release Mail",p:"Everything_prod",pc:"var(--orange)",ws:"feature/13791_functions_mmg",m:"claude-sonnet-5-5",d:[649,56],age:"1h",st:"ask",reply:"May I run dotnet test on Functions.Tests?",cu:{l:"Mail renders; visitor API data wired into the template",n:"You: allow the test run, then review the copy"}},
+ {t:"Templates for Invite user from platform",p:"MailTemplatesMjml",pc:"var(--red)",ws:"main",m:"claude-opus-5-5",d:[17263,0],age:"19h",st:"unread",reply:"Done. Both invite variants compile to HTML under 100 KB.",cu:{l:"Invite templates built in MJML, both variants under 100 KB",n:"You: check Outlook dark mode, then merge"}},
+ {t:"Implement dev mail templates redesign",p:"MailTemplatesMjml",pc:"var(--red)",ws:"main",m:"claude-opus-5-5",d:[17263,0],age:"20h",st:"err",reply:"Provider error 529: the model is overloaded.",cu:null},
+ {t:"logoservice",p:"Everything",pc:"var(--orange)",ws:"improve-logoservice-placeholder-logo",m:"claude-opus-5-5",d:[88,12],age:"5d",st:"unread",reply:"Placeholder now uses the brand initials on a hashed colour.",cu:null},
+ {t:"Platform Text Review",p:"Everything",pc:"var(--orange)",ws:"master",m:"claude-opus-5-5",d:"",age:"1d",st:"idle",quiet:1,reply:"I listed 14 wording fixes in review.md.",cu:null},
+ {t:"frisbii poc prompt",p:"Everything",pc:"var(--orange)",ws:"master",m:"deepseek-v4.1-flash",d:"",age:"1d",st:"idle",quiet:1,reply:"Prompt v3 saved; try it against the sample invoices.",cu:null},
+ {t:"generate lead automation help center articles",p:"Everything_prod",pc:"var(--orange)",ws:"feature/13791_functions_mmg",m:"claude-opus-5-5",d:[649,56],age:"1d",st:"idle",quiet:1,reply:"Six articles drafted in docs/help/.",cu:null},
+];
+const Q=`<svg class="qi" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`;
+const W=`<svg class="qi" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
+const esc=s=>s;
+const led=st=>`<span class="led" style="background:${{run:'var(--green)',ask:'var(--amber)',err:'var(--red)',unread:'var(--blue)',idle:'#3a3a44'}[st]}"></span>`;
+const shape=st=>({run:'<span class="spin"></span>',ask:`<span class="gq">${Q}</span>`,err:`<span class="ge">${W}</span>`,unread:'<span class="gu"></span>',idle:'<span class="go"></span>'}[st]);
+let pick={row:"R3",glyph:"G2",head:"H2",pop:"P2",cu:"C2",proj:"V2"};
+const glyph=c=>pick.glyph==="G1"?led(c.st):shape(c.st);
+const diff=c=>c.d?` · <span class="g">+${c.d[0]}</span>${c.d[1]?` <span class="r">−${c.d[1]}</span>`:""}`:"";
+const unread=c=>c.st!=="idle";
+function row(c,style=pick.row){
+  const cls=`row ${c.cur?"cur":""} ${c.quiet?"quiet":""}`;
+  if(style==="R1") return `<div class="${cls} one"><span class="age">${c.age}</span><span class="st">${glyph(c)}</span><span class="ws">${c.p}</span><span class="t ${unread(c)?"unread":""}" style="flex:1">${c.t}</span><span class="more">⋮</span></div>`;
+  const meta=`<div class="meta">${c.ws} · ${c.m}${diff(c)}</div>`;
+  const reply=`<div class="reply">${c.reply}</div>`;
+  const cu=c.cu&&pick.cu!=="C0"&&pick.cu!=="C1"?`<div class="cu"><b>LEFT</b>${c.cu.l}<br><b>NEXT</b>${c.cu.n}</div>`:"";
+  const second= style==="R2"?meta: style==="R3"?(pick.cu==="C0"?meta:reply): meta+(pick.cu==="C0"?"":reply);
+  return `<div class="${cls}"><span class="st">${glyph(c)}</span><div class="body"><div class="t ${unread(c)?"unread":""}">${c.t}</div>${second}${style==="R4"?cu:""}</div><span class="age">${c.age}</span><span class="more">⋯</span></div>`;
+}
+const counts=`<span class="cnt"><span class="q">${Q} 1</span><span class="e">${W} 1</span><span class="u">● 2</span></span>`;
+function header(h=pick.head){
+  if(h==="H1") return `<div class="hdr"><b>Recent chats</b><span class="mut">4</span><span class="sp"></span><span class="ico">⌕ ⊞ ⚙</span></div><div class="search">Search chats</div>`;
+  const top=`<div class="hdr"><span class="ico">⎙</span><b>Inbox</b>${counts}<span class="sp"></span><span class="ico">⊞ &nbsp;⚙</span></div><div class="search">⌕ Search chats, workspaces, projects</div>`;
+  if(h==="H3") return top+`<div class="seg"><span class="on">Inbox<i>4</i></span><span>Later<i>2</i></span><span>Recent<i>14</i></span><span>Pinned<i>3</i></span></div>`;
+  return top;
+}
+function section(name,color,n,rows,h=pick.head){
+  if(h==="H1") return `<div class="grp plain">${name} · ${n}</div>`+rows;
+  return `<div class="grp" style="border-left-color:${color}">${name}<span class="chip">${n}</span><span class="sp"></span><span class="act">⌄</span></div>`+rows;
+}
+function triage(o={}){
+  const p={...pick,...o};const save=pick;pick=p;
+  const inbox=C.filter(c=>c.st!=="idle"),rest=C.filter(c=>c.st==="idle");
+  let html=header(p.head);
+  if(p.head==="H3") html+=inbox.map(c=>row(c)).join("");
+  else html+=section("Inbox","var(--blue)",inbox.length,inbox.map(c=>row(c)).join(""))+section("Recent","var(--dim)",rest.length,rest.map(c=>row(c)).join(""));
+  pick=save;return `<div class="sb">${html}</div>`;
+}
+function popup(kind){
+  if(kind==="P1") return `<div class="pop"><h3>Inbox · 4</h3>${C.filter(c=>c.st!=="idle").map(c=>`<div class="row one"><span class="age">${c.age}</span><span class="st">${led(c.st)}</span><span class="t" style="flex:1">${c.t}</span><span class="more">📌 ✎</span></div>`).join("")}</div>`;
+  const line=c=>pick.cu==="C0"?"":c.cu&&pick.cu!=="C1"?`<div class="m" style="margin-top:4px;color:#cfcfd6"><b style="color:var(--violet)">LEFT</b> ${c.cu.l}<br><b style="color:var(--violet)">NEXT</b> ${c.cu.n}</div>`:`<div class="m" style="margin-top:4px;color:#cfcfd6">${c.reply}</div>`;
+  const [ask,err,...un]=[C[1],C[3],C[2],C[4]];
+  return `<div class="pop"><h3>Inbox</h3><div class="sub">4 chats · questions and errors first</div>
+  <div class="card ask"><div class="ti"><span class="gq">${Q}</span> ${ask.t}</div><div class="m">Asks you · Everything_prod · ${ask.age}</div>
+   <pre>Bash: dotnet test Functions.Tests</pre><div class="btns"><span class="btn deny">Deny</span><span class="btn allow">Allow</span><span class="btn ghost">Open</span></div></div>
+  <div class="card err"><div class="ti"><span class="ge">${W}</span> ${err.t}</div><div class="m">Agent error · MailTemplatesMjml · ${err.age}</div><pre>${err.reply}</pre><div class="btns"><span class="btn">Retry</span><span class="btn ghost">Open</span></div></div>
+  ${un.map(c=>`<div class="card"><div class="ti"><span class="gu"></span> ${c.t}</div><div class="m">Unread · ${c.p} · ${c.age}</div>${line(c)}</div>`).join("")}
+  <div class="m" style="padding:6px 2px">✓✓ Mark 2 unread as read</div></div>`;
+}
+function catchup(kind){
+  const c=C[2];
+  const bar=`<div class="fbar"><span>← Release Mail</span><span>logoservice →</span></div>`;
+  const pills=`<div class="pills"><span class="pill">Inbox 4</span><span class="pill">Later</span><span class="pill">DESKTOP</span>${kind==="C2"||kind==="C3"?'<span class="pill hot">✦ Catch up</span>':""}</div>`;
+  let top="";
+  if(kind==="C1") top=`<div class="cucard"><span class="mut">Last reply</span> — ${c.reply}</div>`;
+  if(kind==="C2"||kind==="C3") top=`<div class="cucard"><b>LEFT</b> ${c.cu.l}<br><b>NEXT</b> ${c.cu.n}<div class="mut" style="font-size:11px;margin-top:4px">haiku-4-5 · 3 s · written 2 min ago${kind==="C3"?' · renamed from “pls build the invite user mail fr…”':""}</div></div>`;
+  return `<div class="sb" style="padding:10px">${row(c,"R2")}${top}${bar}${pills}<div class="composer">Message the agent…</div></div>`;
+}
+function projects(kind){
+  if(kind==="V1") return `<div class="sb" style="padding:30px 16px;text-align:center;color:var(--mut)">Projects view removed.<br>Triage is the only list; “Group by project” becomes a toggle in its header (⊞).</div>`;
+  if(kind==="V3") return `<div class="sb" style="padding:30px 16px;text-align:center;color:var(--mut)">Keep today's Projects tree as it is<br>(host → project → workspace → chat, one-line rows).</div>`;
+  const by={};C.forEach(c=>(by[c.p]=by[c.p]||[]).push(c));
+  const col={Everything:"var(--orange)",MailTemplatesMjml:"var(--red)",Everything_prod:"var(--orange)"};
+  let html=header("H2")+`<div class="seg"><span>Triage</span><span class="on">Projects<i>5</i></span></div>`;
+  for(const [p,list] of Object.entries(by)) html+=`<div class="grp" style="border-left-color:var(--blue)"><span style="color:${col[p]}">🗀</span>${p}<span class="chip">${list.length}</span><span class="sp"></span><span class="act">⌄ &nbsp;+ &nbsp;⠿</span></div>`+list.map(c=>row(c,"R2")).join("");
+  html+=`<div class="grp" style="border-left-color:var(--green)"><span style="color:var(--green)">🗀</span>paseo<span class="chip">4</span><span class="sp"></span><span class="cnt"><span class="u">● 1</span></span><span class="act">›&nbsp; +</span></div>`;
+  return `<div class="sb">${html}</div>`;
+}
+const S=[
+ {k:"row",tag:"1 · ROW",title:"How a chat row looks",why:"Lisa's biggest win is air and hierarchy: a bold title, a quiet mono line under it, age on the right. Ours packs age, LED, workspace and title into one 30 px line.",
+  o:[["R1","Today","One line, dense. Fits ~2× more chats.",()=>triage({row:"R1"})],
+     ["R2","Lisa","Title + branch · model · diff. Diff stats are new for us.",()=>triage({row:"R2"})],
+     ["R3","Title + last reply","Second line = the opening of the agent's last reply (free, stored when a turn ends). Tells you <i>what happened</i>, not where.",()=>triage({row:"R3"})],
+     ["R4","Title + meta + reply (+ catch-up)","Most info, tallest rows. Catch-up lines appear when one was written.",()=>triage({row:"R4"})]]},
+ {k:"glyph",tag:"2 · STATUS",title:"Status mark",why:"Lisa uses a shape per status (spinner, ?, ⚠, ●, ○), readable without colour. Ours is a coloured LED dot.",
+  o:[["G1","LED dot (today)","",()=>triage({glyph:"G1",row:"R3"})],["G2","Shapes (Lisa)","Spinner while running, ? asks, ⚠ failed, ● unread, ○ quiet.",()=>triage({glyph:"G2",row:"R3"})]]},
+ {k:"head",tag:"3 · HEADER & SECTIONS",title:"Header and the Triage sections",why:"Lisa's header splits the count by kind (? asks · ⚠ failed · ● unread) and her group headers have a colour bar, a count chip and a chevron.",
+  o:[["H1","Today","Plain header, small caps section titles.",()=>triage({head:"H1"})],
+     ["H2","Lisa header + styled sections","All sections still in one scroll (what you like about Triage), just dressed like her groups.",()=>triage({head:"H2"})],
+     ["H3","Segmented tabs","Inbox / Later / Recent / Pinned as tabs, one list at a time. Cleaner, but you lose the one-glance overview.",()=>triage({head:"H3"})]]},
+ {k:"pop",tag:"4 · INBOX POPUP",title:"Inbox pill popup",why:"Lisa's popup lets you act without opening the chat: Allow/Deny a permission, see the error text, read the catch-up.",
+  o:[["P1","Today","List with Pin and Rename.",()=>popup("P1")],["P2","Actionable cards (Lisa)","Allow / Deny / answer inline, error text, last reply or catch-up under unread chats.",()=>popup("P2")]]},
+ {k:"cu",tag:"5 · CATCH-UP",title:"Catch-up",why:"Lisa: on request a small model you pick reads the last 8 turns and writes LEFT / NEXT (≤80 chars each), stored on the chat so every device sees it. It runs a hidden helper agent on the host, so it costs tokens and ~3–10 s. Separately, the last reply's opening is stored at every turn end for free.",
+  o:[["C0","None","",()=>catchup("C0")],["C1","Last reply only","Free. Shown in rows (R3/R4) and the Inbox popup.",()=>catchup("C1")],
+     ["C2","Last reply + Catch up pill","Press ✦ Catch up under a chat; the card shows above the footer bar, in the row (R4) and in the popup.",()=>catchup("C2")],
+     ["C3","C2 + auto topic name","Catch-up also renames chats that still carry Paseo's default name (start of the first prompt). Names you chose stay.",()=>catchup("C3")]]},
+ {k:"proj",tag:"6 · PROJECTS VIEW",title:"What replaces the Projects view",why:"You never use it. Lisa's grouping is what your screenshot shows: project headers with a colour bar, chats under them.",
+  o:[["V1","Remove it","Less code, less to maintain. Grouping becomes a header toggle.",()=>projects("V1")],["V2","Lisa-style project list","Project groups (colour bar, folder colour, count, fold, +) with chat rows. Replaces the tree.",()=>projects("V2")],["V3","Keep as is","",()=>projects("V3")]]},
+];
+function render(){
+  document.getElementById("app").innerHTML=S.map(s=>`<section><div class="sechead"><span class="tag">${s.tag}</span><h2>${s.title}</h2></div><p class="why">${s.why}</p><div class="opts">${s.o.map(([id,l,n,f])=>`<div class="opt ${pick[s.k]===id?"sel":""}" data-k="${s.k}" data-id="${id}"><div class="lbl">${l}<span class="pick">${id}</span></div>${f()}${n?`<div class="note">${n}</div>`:""}</div>`).join("")}</div></section>`).join("")+COMPARE;
+  document.getElementById("pickout").textContent=Object.values(pick).join(" ");
+  document.querySelectorAll(".opt").forEach(e=>e.onclick=()=>{pick[e.dataset.k]=e.dataset.id;render();});
+}
+const COMPARE=`<section><div class="sechead"><span class="tag">REFERENCE</span><h2>Honest comparison</h2></div><table class="cmp">
+<tr><th></th><th>Ours (Recent Chats)</th><th>Lisa (Workspace Organizer)</th></tr>
+<tr><td>Row unit</td><td class="win">Chat — matches how you work</td><td>Workspace; chats are tabs inside</td></tr>
+<tr><td>Look</td><td class="lose">Dense, one line, little hierarchy</td><td class="win">Two lines, clear type scale, colour bars, shapes</td></tr>
+<tr><td>Inbox counts</td><td class="lose">One number</td><td class="win">? asks · ⚠ failed · ● unread</td></tr>
+<tr><td>Act from Inbox</td><td class="lose">Open, Pin, Rename</td><td class="win">Allow/Deny, answer questions, error text</td></tr>
+<tr><td>What happened</td><td class="lose">Nothing beyond the title</td><td class="win">Last reply (free) + LLM catch-up</td></tr>
+<tr><td>Diff stats</td><td class="lose">—</td><td class="win">+N −M per workspace</td></tr>
+<tr><td>Triage features</td><td class="win">Later, Remind me, Hide, drafts ✎, queued stack, per-chat icons</td><td>Pin, remove from Recent, mark read</td></tr>
+<tr><td>Navigation</td><td class="win">MRU back/forward + footer bar, Alt shortcuts, Alt+J reveal</td><td>Alt+←/→ history</td></tr>
+<tr><td>Terminals</td><td class="win">Listed, searchable, in history</td><td>Glyph only</td></tr>
+<tr><td>Settings</td><td>Tabs</td><td class="win">Profiles with live preview (heavier)</td></tr>
+<tr><td>Phone</td><td>Long-press menus</td><td class="win">Swipe to mark read / remove</td></tr></table></section>`;
+document.getElementById("copy").onclick=()=>navigator.clipboard.writeText(Object.values(pick).join(" "));
+render();
+</script></body></html>

@@ -182,6 +182,36 @@ describe("chats in the snapshot", () => {
     store.dispose();
   });
 
+  it("fills a chat's reply, catch-up, request and error, and leaves out helper agents", async () => {
+    const permission = { id: "p1", kind: "tool", name: "Bash", input: { command: "ls" } };
+    fake.hostData.set(
+      "a",
+      data([
+        agent("a1", {
+          metadata: { "paseo-recent-chats.reply": { text: "Done.", at: 5 }, "paseo-recent-chats.catchup": { left: "l", next: "n", at: 6 } },
+          pendingPermissions: [permission],
+          lastError: "rate limited",
+        }),
+        agent("bg", { background: true }),
+        agent("helper", { labels: { "paseo-recent-chats": "catch-up" } }),
+      ]),
+    );
+    const { store } = storeOn("a");
+    store.setHosts([host("a")]);
+    store.retain();
+    await settle();
+    const chats = store.getSnapshot().chats;
+    expect(chats.map((chat) => chat.agentId)).toEqual(["a1"]);
+    expect(chats[0]).toMatchObject({
+      reply: { text: "Done.", at: 5 },
+      catchUp: { left: "l", next: "n", at: 6 },
+      request: { id: "p1", title: "Bash", description: "ls" },
+      errorText: "rate limited",
+    });
+    await expect(store.catchUp("a:a1")).rejects.toThrow("Pick a catch-up model for A in Settings");
+    store.dispose();
+  });
+
   it("counts a chat's queued messages from its host's queue, and stops following it with the store", async () => {
     fake.hostData.set("a", data([agent("a1", { status: "running" })]));
     let stopped = 0;

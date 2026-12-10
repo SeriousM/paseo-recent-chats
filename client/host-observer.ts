@@ -52,8 +52,9 @@ export function agentSignature(agent: PaseoAgent): string {
     agent.requiresAttention ?? null,
     agent.attentionReason ?? null,
     agent.attentionTimestamp ?? null,
-    agent.pendingPermissions?.length ?? 0,
-    Boolean(agent.lastError),
+    // Ids, not just the count: the lists show the first request itself (its buttons and questions).
+    agent.pendingPermissions?.map((request) => request.id) ?? [],
+    agent.lastError ?? null,
     agent.archivedAt ?? null,
     agent.workspaceId ?? null,
     agent.cwd,

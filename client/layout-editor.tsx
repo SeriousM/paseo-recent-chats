@@ -31,6 +31,7 @@ const LABELS: Record<RowTokenId, string> = {
   branch: "Branch",
   agent: "Agent name",
   age: "Age",
+  reply: "Last reply",
 };
 
 const HINTS: Record<RowTokenId, string> = {
@@ -42,6 +43,7 @@ const HINTS: Record<RowTokenId, string> = {
   branch: "Git branch of the workspace. Empty for folders that are not a repository.",
   agent: "Model the chat runs on, e.g. opus-5.5.",
   age: "How long ago it started waiting (Needs you), its turn started (Running) or its last message (Inactive).",
+  reply: "Start of the agent's last reply; after Catch up, the next step until the chat moves on.",
 };
 
 const MONO_FONT = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" });

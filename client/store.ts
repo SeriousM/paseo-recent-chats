@@ -17,8 +17,20 @@ import { overlaySettings, prefsSettings, type Prefs } from "../shared/settings";
 import type { Section } from "../shared/sections";
 import { renameChat, renameWorkspace } from "../shared/rename";
 import { checkForUpdate, installedVersionRpc } from "../shared/updates";
+import { catchUpRpc, HELPER_LABEL_KEY, HELPER_LABEL_VALUE, readCatchUp, readLastReply, type CatchUp } from "../shared/catchup";
+import { requestOf } from "../shared/request";
 
 export type Rpc = PluginCommandCapabilities["rpc"];
+
+/** An answer to what an agent waits for, as the host takes it. */
+export type PermissionResponse = Parameters<ReturnType<PaseoApi["agents"]["ref"]>["respondToPermission"]>[0]["response"];
+
+/** A provider a host can run, with the models a catch-up can use (`id` in `provider/model` form). */
+export interface ProviderModels {
+  provider: string;
+  label: string;
+  models: { id: string; label: string }[];
+}
 
 /** What one host's update check reported. */
 export interface UpdateCheck {
@@ -124,6 +136,17 @@ export interface RecentsStore {
   reloadChat(key: string): Promise<void>;
   /** Asks every reachable host's copy to check for a plugin update now. One entry per host. */
   checkForUpdates(): Promise<UpdateCheck[]>;
+  /** Answers a chat's pending permission or question on its host. */
+  respondToPermission(key: string, requestId: string, response: PermissionResponse): Promise<void>;
+  /**
+   * Writes a catch-up for a chat on its own host, with the model chosen for that host, and resolves with it.
+   * Rejects with a readable reason (no model chosen, host without a current Recent Chats, model failed).
+   */
+  catchUp(key: string): Promise<CatchUp>;
+  /** Chooses the model (`provider/model`) that writes catch-ups on a host; null clears it. */
+  setCatchUpModel(hostId: string, model: string | null): void;
+  /** The ready providers of a host and their selectable models, waiting for discovery when it still runs. */
+  listModels(hostId: string): Promise<ProviderModels[]>;
   /** What this store sees, for a bug report: hosts, their data, settings and errors. No chat titles or paths. */
   diagnostics(): Record<string, unknown>;
   /** Stops observation and drops every listener. Called when the plugin unloads. */
@@ -157,6 +180,8 @@ const RECONCILE_MS = 15_000;
  * front. Phones read less often: each read asks every host, and changes made on the phone itself show at once.
  */
 const OVERLAY_REFRESH_MS = isWebApp ? 5_000 : 20_000;
+/** How long listing a host's models waits for its provider discovery. */
+const PROVIDERS_READY_MS = 30_000;
 const PREFS_REFRESH_MS = 30_000;
 /** Each host's most recent chats are read again this often, in case its live updates went quiet. */
 const AGENTS_REFRESH_MS = isWebApp ? 30_000 : 60_000;
@@ -220,6 +245,10 @@ function toChat(
 ): ChatInput {
   const updatedAt = epoch(agent.updatedAt) ?? 0;
   const names = agent.workspaceId ? workspaces.get(agent.workspaceId) : undefined;
+  const reply = readLastReply(agent.metadata);
+  const catchUp = readCatchUp(agent.metadata);
+  const request = agent.pendingPermissions?.length ? requestOf(agent.pendingPermissions[0]) : undefined;
+  const errorText = agent.lastError?.trim();
   return {
     hostId: host.serverId,
     hostLabel: host.label,
@@ -241,8 +270,16 @@ function toChat(
     pendingPermissions: agent.pendingPermissions?.length ?? 0,
     failed: Boolean(agent.lastError),
     parentAgentId: agent.labels?.[PARENT_AGENT_LABEL]?.trim() || undefined,
+    ...(reply ? { reply } : null),
+    ...(catchUp ? { catchUp } : null),
+    ...(request ? { request } : null),
+    ...(errorText ? { errorText } : null),
   };
 }
+
+/** Background and internal agents (Paseo hides them; our catch-up helpers among them) are never chats. */
+const isHelper = (agent: PaseoAgent): boolean =>
+  agent.background === true || agent.internal === true || agent.labels?.[HELPER_LABEL_KEY] === HELPER_LABEL_VALUE;
 
 /** A question or permission request is open, or the daemon flags the agent as waiting for permission. */
 const asksYou = (agent: PaseoAgent): boolean =>
@@ -358,12 +395,12 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
       // The running ones that are left out are counted on their parent's row.
       const runningSubs = new Map<string, number>();
       for (const agent of data.agents) {
-        if (!isDelegated(agent.labels) || asksYou(agent) || agent.status !== "running" || agent.archivedAt) continue;
+        if (isHelper(agent) || !isDelegated(agent.labels) || asksYou(agent) || agent.status !== "running" || agent.archivedAt) continue;
         const parent = agent.labels?.[PARENT_AGENT_LABEL]?.trim() ?? "";
         runningSubs.set(parent, (runningSubs.get(parent) ?? 0) + 1);
       }
       for (const agent of data.agents) {
-        if (isDelegated(agent.labels) && !asksYou(agent)) continue;
+        if (isHelper(agent) || (isDelegated(agent.labels) && !asksYou(agent))) continue;
         const chat = toChat(host, agent, names);
         const subs = runningSubs.get(agent.id);
         const waiting = queued.get(chatKey(host.serverId, agent.id));
@@ -1105,7 +1142,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
           };
         }),
         // Counts only: the keys carry project names.
-        prefs: { ...prefs, treePins: prefs.treePins.length, treeStyles: Object.keys(prefs.treeStyles).length },
+        prefs: { ...prefs, treeStyles: Object.keys(prefs.treeStyles).length },
         prefsLoaded,
         prefsError,
         snapshot: {
@@ -1131,6 +1168,44 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
         }),
       );
     },
+    async respondToPermission(key, requestId, response) {
+      await hostApi(keyHost(key)).agents.ref(key.slice(key.indexOf(":") + 1)).respondToPermission({ requestId, response });
+    },
+    async catchUp(key) {
+      const hostId = keyHost(key);
+      const model = prefs.catchUpModels[hostId];
+      if (!model) {
+        const label = hosts.find((host) => host.serverId === hostId)?.label ?? hostId;
+        throw new Error(`Pick a catch-up model for ${label} in Settings`);
+      }
+      // The chat's own host writes it, so the result arrives even when this device sleeps meanwhile.
+      const peer = directory.get(hostId);
+      if (!peer) throw new Error("That chat's host does not run a current Recent Chats.");
+      return peer.rpc(catchUpRpc, { agentId: key.slice(key.indexOf(":") + 1), model });
+    },
+    setCatchUpModel(hostId, model) {
+      const { [hostId]: _previous, ...others } = prefs.catchUpModels;
+      updatePrefs({ catchUpModels: model ? { ...others, [hostId]: model } : others });
+    },
+    async listModels(hostId) {
+      const providers = (hostApi(hostId) as Partial<PaseoApi>).providers;
+      if (typeof providers?.snapshot !== "function") throw new Error("That host's Paseo cannot list its models; update Paseo there.");
+      let entries = snapshotEntries(await providers.snapshot());
+      // Paseo discovers providers lazily: wait for the ones still loading, once.
+      if (entries.some((entry) => entry.enabled !== false && entry.status === "loading") && typeof providers.waitForReady === "function") {
+        entries = snapshotEntries(await providers.waitForReady({ timeoutMs: PROVIDERS_READY_MS }));
+      }
+      return entries
+        .filter((entry) => entry.enabled !== false && entry.status === "ready")
+        .map((entry) => ({
+          provider: entry.provider,
+          label: entry.label ?? entry.provider,
+          models: (entry.models ?? [])
+            .filter((model) => model.isSelectable !== false)
+            .map((model) => ({ id: `${entry.provider}/${model.id}`, label: model.label })),
+        }))
+        .filter((entry) => entry.models.length > 0);
+    },
     dispose() {
       stopHiddenHosts();
       stopAppState();
@@ -1152,4 +1227,20 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
       listeners.clear();
     },
   };
+}
+
+interface ProviderEntry {
+  provider: string;
+  label?: string;
+  enabled?: boolean;
+  status: string;
+  models?: readonly { id: string; label: string; isSelectable?: boolean }[];
+}
+
+/**
+ * The provider entries of a snapshot. Hosts may answer with a compact snapshot: `entries` is then empty and
+ * the data is in `compactSnapshot` (its models point into shared thinking sets, which are not needed here).
+ */
+function snapshotEntries(payload: { entries?: readonly ProviderEntry[]; compactSnapshot?: { entries: readonly ProviderEntry[] } | null }): readonly ProviderEntry[] {
+  return payload.compactSnapshot?.entries ?? payload.entries ?? [];
 }

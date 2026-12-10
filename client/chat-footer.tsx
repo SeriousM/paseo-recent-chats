@@ -8,6 +8,7 @@ import { Pressable, Text, View } from "react-native";
 import { moveInHistory, step, useChatHistory } from "./chat-history";
 import { chatTitle } from "./format";
 import { useFontScale } from "./font-scale";
+import { CatchUpCard } from "./catch-up";
 import { HistoryStore } from "./history-store";
 import { directOpener } from "./navigation";
 import { reportOpenChat } from "./open-chat";
@@ -35,6 +36,7 @@ function ChatFooter({ theme, host, agentId, openScreen }: PluginChatFooterItemPr
   return (
     <View ref={node} style={shown ? null : { height: 0, overflow: "hidden" }}>
       <HistoryStore />
+      <CatchUpCard theme={theme} hostId={host.id} agentId={agentId} />
       {shown ? <HistoryBar theme={theme} target={target} /> : null}
     </View>
   );
