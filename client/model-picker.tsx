@@ -2,7 +2,7 @@
 // over every model the host's providers offer. Search matches the provider, the model's name and its id.
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { getStore } from "./runtime";
 import { SearchBox } from "./search-box";
@@ -19,6 +19,16 @@ export function CatchUpModelPicker({ theme, compact, hostId, label, value }: { t
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState(0);
+  const list = useRef<ScrollView>(null);
+  // Where each option sits in the list (its top and bottom), so the keyboard choice can be scrolled into view.
+  const spans = useRef<{ top: number; bottom: number }[]>([]);
+  const scrolled = useRef(0);
+  useEffect(() => {
+    const span = spans.current[chosen];
+    if (!open || !span) return;
+    if (span.top < scrolled.current) list.current?.scrollTo({ y: span.top, animated: false });
+    else if (span.bottom > scrolled.current + LIST_HEIGHT) list.current?.scrollTo({ y: span.bottom - LIST_HEIGHT, animated: false });
+  }, [chosen, open]);
   useEffect(() => {
     let live = true;
     getStore()
@@ -106,13 +116,26 @@ export function CatchUpModelPicker({ theme, compact, hostId, label, value }: { t
               return true;
             }}
           />
-          <ScrollView nestedScrollEnabled style={{ maxHeight: LIST_HEIGHT, borderRadius: 8, borderWidth: 1, borderColor: c.border }}>
+          <ScrollView
+            ref={list}
+            nestedScrollEnabled
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              scrolled.current = event.nativeEvent.contentOffset.y;
+            }}
+            style={{ maxHeight: LIST_HEIGHT, borderRadius: 8, borderWidth: 1, borderColor: c.border }}>
             {options.length === 0 ? <Text style={[muted, { padding: 10 }]}>No model matches.</Text> : null}
             {options.map((choice, index) => {
               const on = (choice?.id ?? null) === value;
               const heading = choice && choice.providerLabel !== options[index - 1]?.providerLabel;
               return (
-                <View key={choice?.id ?? "none"}>
+                <View
+                  key={choice?.id ?? "none"}
+                  onLayout={(event) => {
+                    const { y, height } = event.nativeEvent.layout;
+                    spans.current[index] = { top: y, bottom: y + height };
+                  }}
+                >
                   {heading ? (
                     <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", paddingHorizontal: 10, paddingTop: 8, paddingBottom: 2 }}>
                       {choice.providerLabel}
