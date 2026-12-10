@@ -26,11 +26,14 @@ describe("chat visit history", () => {
     expect(step(arrived, 1, T + 300)?.key).toBe("c");
   });
 
-  it("opening another chat after arriving drops what lay ahead; a step that never arrives gives up", () => {
+  it("opening another chat in the middle keeps everything: the chat walked to moves up, the new one is newest", () => {
     const arrived = visit(step(visitAll(["a", "b", "c"]), -1, T)!.history, "b", T);
-    expect(visit(arrived, "d", T)).toMatchObject({ entries: ["a", "b", "d"], index: 2 });
+    expect(visit(arrived, "d", T)).toMatchObject({ entries: ["a", "c", "b", "d"], index: 3 });
+    // Back from d: the chat walked to, then the one left for it.
+    expect(step(visit(arrived, "d", T), -1, T)?.key).toBe("b");
+    // A step that never arrived leaves the order alone.
     const stuck = step(visitAll(["a", "b", "c"]), -1, T)!.history;
-    expect(visit(stuck, "d", T + 10_000)).toMatchObject({ entries: ["a", "b", "d"], index: 2 });
+    expect(visit(stuck, "d", T + 10_000)).toMatchObject({ entries: ["a", "b", "c", "d"], index: 3 });
   });
 
   it("keeps each chat once: switching between two chats does not pile up pairs", () => {

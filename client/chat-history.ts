@@ -1,6 +1,7 @@
-// Back and forward through the chats that were open on screen, like a browser's history. Every chat that
-// becomes the open one (see open-chat.ts) is recorded; going back or forward opens the chat there without
-// recording it again. In memory only. Shared on globalThis: opening a chat of another host hands the sidebar
+// Back and forward through the chats that were open on screen, most recently used last, like Firefox's
+// Ctrl+Tab: each chat once, and nothing is ever dropped for opening a chat. Going back or forward walks the
+// list without changing it (Ctrl held); opening a chat any other way first moves the chat landed on to the
+// end (Ctrl let go), then the opened one. Kept on the device by history-store.tsx. Shared on globalThis: opening a chat of another host hands the sidebar
 // to that host's copy of the plugin, which must see the same history. Like peers.ts, the shape is a contract
 // between plugin versions: change it together with the key.
 import { useSyncExternalStore } from "react";
@@ -12,7 +13,7 @@ const MAX_ENTRIES = 50;
 const ARRIVE_MS = 4000;
 
 export interface ChatHistory {
-  /** Chat keys in the order they were open; consecutive repeats are folded. */
+  /** Chat keys, least recently used first; each once. */
   entries: readonly string[];
   /** Position of the chat on screen in `entries`; -1 while empty. */
   index: number;
@@ -27,17 +28,19 @@ export const EMPTY_HISTORY: ChatHistory = { entries: [], index: -1, arriving: nu
 
 /**
  * `key` became the open chat at `now`. While a back or forward step is arriving, only its own chat counts
- * (and ends the arrival). Otherwise the chat at the current position changes nothing, and another one drops
- * whatever lay ahead and becomes the newest entry (an earlier visit of it is dropped).
+ * (and ends the arrival). The chat at the current position changes nothing. Another one becomes the most
+ * recent; the chat a walk through the history ended on becomes the one before it (nothing is dropped).
  */
 export function visit(history: ChatHistory, key: string, now: number): ChatHistory {
   if (history.arriving && now < history.arriving.until) {
     return key === history.arriving.key ? { ...history, arriving: null } : history;
   }
   if (history.entries[history.index] === key) return history.arriving ? { ...history, arriving: null } : history;
-  // Each chat once: a chat visited again moves to the end, so back and forward never swing between the same
-  // two chats over and over.
-  const entries = [...history.entries.slice(0, history.index + 1).filter((entry) => entry !== key), key].slice(-MAX_ENTRIES);
+  // A walk that arrived ended on this chat: it was used, so it moves up next to the new one. A step that never
+  // arrived leaves the order alone.
+  const landed = !history.arriving && history.index >= 0 ? history.entries[history.index] : undefined;
+  const rest = history.entries.filter((entry) => entry !== key && entry !== landed);
+  const entries = [...rest, ...(landed !== undefined ? [landed] : []), key].slice(-MAX_ENTRIES);
   return { entries, index: entries.length - 1, arriving: null };
 }
 
