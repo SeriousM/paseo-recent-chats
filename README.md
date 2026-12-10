@@ -28,7 +28,7 @@ The settings screen, where every row item can be shown, reordered, split over li
 - One row per chat, from every connected host. Default row: host tag, status light, project,
   workspace and tab name on the first line; git branch and agent on the second; the start of the agent's
   last reply on the third (stored by the chat's host when a turn ends, no tokens).
-- **Catch up pill**: a small model you pick per host (Settings, Catch-up) reads the chat's last turns and
+- **Catch up pill**: a small model you pick per host (Settings, Chat) reads the chat's last turns and
   writes where it stands and what comes next, in two short lines. They show above the chat's footer bar,
   in the Inbox popup, and as the row's "Next" line until the chat moves on. Costs a few tokens per press.
 - Ordered by what needs you: unread chats oldest first, then running chats oldest first, then the most
