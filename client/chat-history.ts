@@ -45,6 +45,16 @@ export function visit(history: ChatHistory, key: string, now: number): ChatHisto
 }
 
 /**
+ * `key` was used (you sent a message in it): it becomes the most recent and the walk ends there, like letting
+ * go of Ctrl. Nothing changes when it is not the chat at the current position.
+ */
+export function use(history: ChatHistory, key: string): ChatHistory {
+  if (history.entries[history.index] !== key || history.index === history.entries.length - 1) return history;
+  const entries = [...history.entries.filter((entry) => entry !== key), key];
+  return { entries, index: entries.length - 1, arriving: null };
+}
+
+/**
  * The history after going `by` steps (-1 back, 1 forward) at `now`, with the chat to open; null at either end.
  * Chats that are `gone` (archived, closed) are passed over and dropped from the history. `away`: no chat or
  * terminal is on screen (a plugin panel, settings), so back returns to the chat at the current position.
@@ -121,6 +131,9 @@ export function subscribeHistory(listener: () => void): () => void {
   state.listeners.add(listener);
   return () => void state.listeners.delete(listener);
 }
+
+/** Records that you sent a message in `key` (see `use`). */
+export const recordChatUsed = (key: string): void => set(use(shared().history, key));
 
 /** Records `key` as the chat now open on screen. */
 export const recordOpenChat = (key: string): void => set(visit(shared().history, key, Date.now()));

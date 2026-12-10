@@ -11,7 +11,7 @@ import { createStore } from "./client/store";
 import { GO_SCREEN_ID } from "./client/use-recents";
 import { attachPromptJumpKeys, onChatInteraction, setOwnMessageTint, watchSelectedTerminals } from "./client/web";
 import { currentTerminals } from "./client/terminals";
-import { recordOpenChat } from "./client/chat-history";
+import { recordChatUsed, recordOpenChat } from "./client/chat-history";
 import { browsedChat, endBrowsing } from "./client/browse";
 import { currentOpenChat } from "./client/open-chat";
 
@@ -70,6 +70,19 @@ export default function contribute(client: PluginClientContext) {
       apply();
       const stop = getStore().subscribe(apply);
       return () => (stop(), setOwnMessageTint(false));
+    })(),
+    // Sending a message in the chat on screen makes it the most recent in back and forward.
+    (() => {
+      const seen = new Map<string, number>();
+      return getStore().subscribe(() => {
+        const key = currentOpenChat();
+        if (!key) return;
+        const at = getStore().getSnapshot().chats.find((chat) => `${chat.hostId}:${chat.agentId}` === key)?.lastUserMessageAt;
+        if (at === null || at === undefined) return;
+        const before = seen.get(key);
+        seen.set(key, at);
+        if (before !== undefined && at > before) recordChatUsed(key);
+      });
     })(),
     // A chat that was opened while it waited for you is marked read once you do something in it (see browse.ts).
     onChatInteraction(() => {

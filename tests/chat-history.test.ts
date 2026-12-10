@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentHistory, EMPTY_HISTORY, restoreHistory, step, visit, type ChatHistory } from "../client/chat-history";
+import { currentHistory, EMPTY_HISTORY, restoreHistory, step, use, visit, type ChatHistory } from "../client/chat-history";
 
 const T = 1_000_000;
 const visitAll = (keys: readonly string[], from: ChatHistory = EMPTY_HISTORY, now = T) =>
@@ -38,6 +38,12 @@ describe("chat visit history", () => {
 
   it("keeps each chat once: switching between two chats does not pile up pairs", () => {
     expect(visitAll(["a", "b", "c", "b", "c", "b"])).toMatchObject({ entries: ["a", "c", "b"], index: 2 });
+  });
+
+  it("a message sent in the chat walked to makes it the most recent", () => {
+    const back = step(visitAll(["a", "b", "c"]), -1, T)!.history;
+    expect(use(visit(back, "b", T), "b")).toMatchObject({ entries: ["a", "c", "b"], index: 2 });
+    expect(use(back, "c")).toBe(back);
   });
 
   it("keeps the newest 50 visits", () => {
