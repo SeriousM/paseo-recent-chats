@@ -33,6 +33,10 @@ describe("chat visit history", () => {
     expect(visit(stuck, "d", T + 10_000)).toMatchObject({ entries: ["a", "b", "d"], index: 2 });
   });
 
+  it("keeps each chat once: switching between two chats does not pile up pairs", () => {
+    expect(visitAll(["a", "b", "c", "b", "c", "b"])).toMatchObject({ entries: ["a", "c", "b"], index: 2 });
+  });
+
   it("keeps the newest 50 visits", () => {
     const history = visitAll(Array.from({ length: 60 }, (_, i) => `k${i}`));
     expect(history.entries).toHaveLength(50);
@@ -41,12 +45,12 @@ describe("chat visit history", () => {
   });
 
   it("passes over closed chats and drops them, folding the repeats this leaves", () => {
-    // A, B, C, D, then A; C and D are closed. Back from A goes to B, then to A.
+    // A, B, C, D, then A again (moves to the end); C and D are closed. Back from A goes to B, then nowhere.
     const history = visitAll(["a", "b", "c", "d", "a"]);
     const gone = (key: string) => key === "c" || key === "d";
     const back = step(history, -1, T, gone);
-    expect(back).toMatchObject({ key: "b", history: { entries: ["a", "b", "a"], index: 1 } });
-    expect(step(back!.history, -1, T, gone)?.key).toBe("a");
+    expect(back).toMatchObject({ key: "b", history: { entries: ["b", "a"], index: 0 } });
+    expect(step(back!.history, -1, T, gone)).toBeNull();
     expect(step(visitAll(["c", "a"]), -1, T, gone)).toBeNull();
   });
 });
@@ -69,10 +73,10 @@ describe("saved history", () => {
   it("is put back once after a start, and never over visits of this session", () => {
     const holder = globalThis as Record<string, unknown>;
     delete holder["__paseoRecentChats.history.v2"];
-    restoreHistory(["a", "b", "c"], 1);
-    expect(currentHistory()).toMatchObject({ entries: ["a", "b", "c"], index: 1 });
+    restoreHistory(["a", "b", "a", "c"], 2);
+    expect(currentHistory()).toMatchObject({ entries: ["b", "a", "c"], index: 1 });
     restoreHistory(["x"], 0);
-    expect(currentHistory().entries).toEqual(["a", "b", "c"]);
+    expect(currentHistory().entries).toEqual(["b", "a", "c"]);
     delete holder["__paseoRecentChats.history.v2"];
   });
 });
