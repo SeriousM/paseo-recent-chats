@@ -15,7 +15,7 @@ import { hostColors } from "./format";
 import { buildTriage, chatKey, keyHost, nextUp, type TriageResult } from "./triage";
 import { isEntryGone, limitsOf, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { directOpener } from "./navigation";
-import { moveInHistory } from "./chat-history";
+import { moveInHistory, recordChatUsed } from "./chat-history";
 import { registerShortcuts } from "./shortcuts";
 import { requestReveal } from "./reveal";
 import { listShown, publishDrafts } from "./drafts";
@@ -40,6 +40,10 @@ const DRAFT_POLL_MS = 3_000;
 const DRAFT_CHATS = 30;
 /** How often the composer of a chat opened from the list is checked for typing. */
 const BROWSE_POLL_MS = 1_000;
+/** How often the composer of the chat on screen is checked for text, to tell messages you sent yourself. */
+const TYPING_POLL_MS = 1_000;
+/** A message counts as yours when the chat's composer held text this shortly before it was sent. */
+const TYPED_WITHIN_MS = 10_000;
 const PILL_PAGE_SIZE = 200;
 const PILL_MAX_PAGES = 25;
 
@@ -446,6 +450,30 @@ export function registerPills(client: PluginClientContext): () => void {
   // A chat opened while it waited for you turns read once you do something in it (see browse.ts). Typing is
   // seen through its composer here, on every platform; on desktop and web clicks and keys count as well
   // (index.client.tsx). Only this host's copy can read the composer of this host's chat.
+  // A message you sent yourself makes its chat the most recent in back and forward (like letting go of Ctrl):
+  // the chat on screen had text in its composer, the composer emptied, and the chat's last message of yours
+  // moved forward. A message put into the chat another way (another agent) leaves the composer alone.
+  // Only this host's copy can read the composer of this host's chat.
+  let typed: { key: string; at: number } | null = null;
+  const sentBy = new Map<string, number>();
+  const typingTimer = setInterval(() => {
+    const key = currentOpenChat();
+    if (!key || !selfId || keyHost(key) !== selfId || typeof client.composers !== "function" || !appActive()) return;
+    const prompt = client.composers({ agentId: key.slice(key.indexOf(":") + 1) })[0]?.prompt ?? "";
+    if (prompt.trim()) typed = { key, at: Date.now() };
+  }, TYPING_POLL_MS);
+  const stopSent = store.subscribe(() => {
+    if (!selfId) return;
+    for (const chat of store.getSnapshot().chats) {
+      if (chat.hostId !== selfId || chat.lastUserMessageAt === null) continue;
+      const key = chatKey(chat.hostId, chat.agentId);
+      const before = sentBy.get(key);
+      sentBy.set(key, chat.lastUserMessageAt);
+      if (before === undefined || chat.lastUserMessageAt <= before) continue;
+      if (typed?.key === key && chat.lastUserMessageAt - typed.at < TYPED_WITHIN_MS && key === currentOpenChat()) recordChatUsed(key);
+    }
+  });
+
   // A draft already there when the chat was opened is not typing: only a change to it counts.
   let seen: { key: string; prompt: string } | null = null;
   const browseTimer = setInterval(() => {
@@ -609,6 +637,8 @@ export function registerPills(client: PluginClientContext): () => void {
     stopNumbersShown();
     clearInterval(draftTimer);
     clearInterval(browseTimer);
+    clearInterval(typingTimer);
+    stopSent();
     setNumbersShown(false);
     for (const id of [...registered.keys()]) unregister(id);
     void release?.().catch(() => {});
