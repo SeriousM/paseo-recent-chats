@@ -28,14 +28,16 @@ export const EMPTY_HISTORY: ChatHistory = { entries: [], index: -1, arriving: nu
 /**
  * `key` became the open chat at `now`. While a back or forward step is arriving, only its own chat counts
  * (and ends the arrival). Otherwise the chat at the current position changes nothing, and another one drops
- * whatever lay ahead and becomes the newest entry.
+ * whatever lay ahead and becomes the newest entry (an earlier visit of it is dropped).
  */
 export function visit(history: ChatHistory, key: string, now: number): ChatHistory {
   if (history.arriving && now < history.arriving.until) {
     return key === history.arriving.key ? { ...history, arriving: null } : history;
   }
   if (history.entries[history.index] === key) return history.arriving ? { ...history, arriving: null } : history;
-  const entries = [...history.entries.slice(0, history.index + 1), key].slice(-MAX_ENTRIES);
+  // Each chat once: a chat visited again moves to the end, so back and forward never swing between the same
+  // two chats over and over.
+  const entries = [...history.entries.slice(0, history.index + 1).filter((entry) => entry !== key), key].slice(-MAX_ENTRIES);
   return { entries, index: entries.length - 1, arriving: null };
 }
 
@@ -97,8 +99,15 @@ function set(next: ChatHistory): void {
 export const currentHistory = (): ChatHistory => shared().history;
 
 /** Puts back a saved history after an app start; ignored once this session has visits of its own. */
-export function restoreHistory(entries: readonly string[], index: number): void {
+export function restoreHistory(saved: readonly string[], savedIndex: number): void {
+  let entries = saved;
+  let index = savedIndex;
   if (shared().history.entries.length > 0 || entries.length === 0) return;
+  // Histories saved before each chat was kept once may hold repeats: the latest visit of each stays.
+  const unique = entries.filter((entry, at) => entries.lastIndexOf(entry) === at);
+  const dropped = entries.slice(0, Math.max(index, 0) + 1).filter((entry, at) => entries.lastIndexOf(entry) !== at).length;
+  index -= dropped;
+  entries = unique;
   const kept = entries.slice(-MAX_ENTRIES);
   set({ entries: kept, index: Math.min(Math.max(index - (entries.length - kept.length), 0), kept.length - 1), arriving: null });
 }
