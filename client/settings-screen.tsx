@@ -75,7 +75,7 @@ const RESET_KEYS: Record<Exclude<TabId, "version">, readonly (keyof Prefs)[]> = 
     "dimQuietRows",
   ],
   projects: ["projectsGroupByHost", "chatsPerWorkspace", "staleDays", "projectsShow"],
-  sidebar: ["sidebarHeightPhone", "sidebarHeightDesktop", "showInboxPill", "showLaterPill", "showHostPill", "pillOrder", "laterBehavior", "colorOwnMessages"],
+  sidebar: ["sidebarHeightPhone", "sidebarHeightDesktop", "showInboxPill", "showLaterPill", "showHostPill", "pillOrder", "laterBehavior", "colorOwnMessages", "showHistoryBar"],
 };
 
 /** The shortcuts the plugin takes, listed under Version & help. */
@@ -472,6 +472,12 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
               onValueChange={(next) => change({ laterBehavior: next })}
             />
           </Dimmed>
+          <SettingsSwitch
+            label="Back and forward bar"
+            hint="A bar under each chat with the previous and next chat you visited. Paseo 0.20.3 and later."
+            value={prefs.showHistoryBar}
+            onValueChange={(next) => change({ showHistoryBar: next })}
+          />
           <SettingsSwitch
             label="Colour my messages"
             hint="Your own messages in a chat get a blue bubble, so you find them when scrolling. Desktop and web."

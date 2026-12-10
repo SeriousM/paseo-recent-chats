@@ -71,6 +71,8 @@ export const prefsSettings = defineSettings({
     showHostPill: z.boolean().default(false),
     /** Desktop and web: your own messages in a chat get a tinted bubble, so they are easy to find when scrolling. */
     colorOwnMessages: z.boolean().default(true),
+    /** A bar under each chat with back and forward to the previous and next visited chat (Paseo 0.20.3 and later). */
+    showHistoryBar: z.boolean().default(true),
     /** Running and read rows are dimmed (their status symbol stays bright), so what needs you stands out. */
     dimQuietRows: z.boolean().default(true),
     /** Order of this plugin's composer pills; ones a newer version adds and this list lacks follow. */
