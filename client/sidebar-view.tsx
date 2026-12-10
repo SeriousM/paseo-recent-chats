@@ -9,6 +9,7 @@ import { useEffect, useMemo } from "react";
 import { View } from "react-native";
 import { chatKey } from "./triage";
 import { reportOpenChat } from "./open-chat";
+import { HistoryStore } from "./history-store";
 import { HeaderControls, RecentPanel } from "./recent-panel";
 import { markSidebarViewShown } from "./sidebar-view-state";
 import type { OpenTarget } from "./use-recents";
@@ -68,6 +69,8 @@ export function RecentSidebarView({
   return (
     <NavigationContext.Provider value={paseoNavigation}>
       <View style={{ flex: 1, minHeight: 0 }}>
+        {/* Keeps the back and forward history on this device across app restarts. */}
+        <HistoryStore />
         <RecentPanel
           theme={theme}
           compact={layout.compact}

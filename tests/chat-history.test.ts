@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_HISTORY, step, visit, type ChatHistory } from "../client/chat-history";
+import { currentHistory, EMPTY_HISTORY, restoreHistory, step, visit, type ChatHistory } from "../client/chat-history";
 
 const T = 1_000_000;
 const visitAll = (keys: readonly string[], from: ChatHistory = EMPTY_HISTORY, now = T) =>
@@ -62,5 +62,17 @@ describe("away from chats (a plugin panel on screen)", () => {
 
   it("skips the chat left last when it is gone", () => {
     expect(step(visitAll(["a", "b", "c"]), -1, T, (key) => key === "c", true)?.key).toBe("b");
+  });
+});
+
+describe("saved history", () => {
+  it("is put back once after a start, and never over visits of this session", () => {
+    const holder = globalThis as Record<string, unknown>;
+    delete holder["__paseoRecentChats.history.v2"];
+    restoreHistory(["a", "b", "c"], 1);
+    expect(currentHistory()).toMatchObject({ entries: ["a", "b", "c"], index: 1 });
+    restoreHistory(["x"], 0);
+    expect(currentHistory().entries).toEqual(["a", "b", "c"]);
+    delete holder["__paseoRecentChats.history.v2"];
   });
 });

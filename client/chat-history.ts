@@ -93,6 +93,23 @@ function set(next: ChatHistory): void {
   }
 }
 
+/** The history now (for saving it on the device). */
+export const currentHistory = (): ChatHistory => shared().history;
+
+/** Puts back a saved history after an app start; ignored once this session has visits of its own. */
+export function restoreHistory(entries: readonly string[], index: number): void {
+  if (shared().history.entries.length > 0 || entries.length === 0) return;
+  const kept = entries.slice(-MAX_ENTRIES);
+  set({ entries: kept, index: Math.min(Math.max(index - (entries.length - kept.length), 0), kept.length - 1), arriving: null });
+}
+
+/** Calls `listener` after each change of the history. Returns the unsubscribe. */
+export function subscribeHistory(listener: () => void): () => void {
+  const state = shared();
+  state.listeners.add(listener);
+  return () => void state.listeners.delete(listener);
+}
+
 /** Records `key` as the chat now open on screen. */
 export const recordOpenChat = (key: string): void => set(visit(shared().history, key, Date.now()));
 
