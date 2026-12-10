@@ -1,5 +1,7 @@
 // Pure triage rules. No React, no SDK imports: unit-testable and Hermes-safe.
 import { DEFAULT_SECTION_SORT, SECTIONS, type Section, type SortDirection } from "../shared/sections";
+import type { CatchUp, LastReply } from "../shared/catchup";
+import type { AgentRequest } from "../shared/request";
 
 export type AttentionReason = "finished" | "error" | "permission";
 export type AgentStatus = "initializing" | "idle" | "running" | "error" | "closed";
@@ -39,6 +41,14 @@ export interface ChatInput {
   runningSubAgents?: number;
   /** Messages waiting in the chat's queue on its host (Paseo 0.19 and later). */
   queued?: number;
+  /** The opening of the agent's last reply, stored by the chat's host when a turn ends. */
+  reply?: LastReply;
+  /** The catch-up last written for the chat (on request, by the model chosen for its host). */
+  catchUp?: CatchUp;
+  /** The first pending permission or question, only while the chat asks. */
+  request?: AgentRequest;
+  /** The agent's last error, only when its last turn failed. */
+  errorText?: string;
 }
 
 export type OverlayEntry = {
@@ -98,6 +108,10 @@ export interface TriageRow {
    * you with the question's light (it counts and sorts as waiting), but its row shows what it does itself.
    */
   ownLed?: Led;
+  reply?: LastReply;
+  catchUp?: CatchUp;
+  request?: AgentRequest;
+  errorText?: string;
 }
 
 export interface TriageResult {
@@ -252,6 +266,10 @@ function rowBase(chat: ChatInput) {
     failed: chat.status === "error" || chat.failed === true,
     ...(chat.runningSubAgents ? { runningSubAgents: chat.runningSubAgents } : null),
     ...(chat.queued ? { queued: chat.queued } : null),
+    ...(chat.reply ? { reply: chat.reply } : null),
+    ...(chat.catchUp ? { catchUp: chat.catchUp } : null),
+    ...(chat.request ? { request: chat.request } : null),
+    ...(chat.errorText ? { errorText: chat.errorText } : null),
   };
 }
 

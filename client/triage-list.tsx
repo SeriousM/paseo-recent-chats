@@ -4,7 +4,10 @@ import { cloneElement, createContext, Fragment, useContext, useEffect, useMemo, 
 import * as pluginUi from "@getpaseo/plugin/client/ui";
 import { Animated, Easing, PanResponder, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
 import { chatTitle, formatReminder, hostColors, reminderChoices, withAlpha } from "./format";
-import { columnChars, phoneLines, tokenMono, tokenText, tokenValue, visibleLines } from "./row-layout";
+import { groupByProject } from "./by-project";
+import { ProjectHeading } from "./project-groups";
+import { InboxCard } from "./inbox-actions";
+import { columnChars, phoneLines, shownNext, tokenMono, tokenText, tokenValue, visibleLines } from "./row-layout";
 import { openPluginSettings } from "./runtime";
 import type { Bucket, Led, TriageResult, TriageRow } from "./triage";
 import type { RowToken, RowTokenId } from "../shared/layout";
@@ -20,7 +23,7 @@ import type { Section } from "../shared/sections";
 import { PROVIDER_ICONS } from "./provider-icons";
 import { copyText, MenuButton, MenuView, useContextMenu, type MenuGroups } from "./row-menu";
 import { getStore } from "./runtime";
-import { moveInOrder } from "./project-tree";
+import { moveInOrder } from "./order";
 import { useNumberedChats, useNumbersShown } from "./numbered";
 import { usePaseoNavigation } from "./navigation";
 
@@ -515,6 +518,14 @@ export interface RowViewProps {
   onRenameEnd?: () => void;
 }
 
+type SwipeChoice = StoreSnapshot["prefs"]["swipeLeft"];
+interface SwipeAction {
+  run(): void;
+  icon: string;
+  label: string;
+  color: string;
+}
+
 /** A chat's row, followed by its sub-agents that ask you something, each indented under it. */
 export function TriageRowView(props: RowViewProps) {
   const children = props.row.children;
@@ -565,10 +576,27 @@ function ChatRow({
   const numbersShown = useNumbersShown();
   const draft = useHasDraft(row.key);
   const lines = useMemo(() => (narrow ? phoneLines(layoutLines) : layoutLines), [narrow, layoutLines]);
-  // Phones swipe instead of pressing small buttons: left marks a waiting chat read, right sends an
-  // inactive one to Later. The ⋮ menu offers both too.
-  const swipeLeft = row.bucket === "unread" ? () => onMarkRead([row.key]) : null;
-  const swipeRight = row.bucket === "inactive" ? () => onMarkUnread(row.key) : null;
+  // Phones swipe instead of pressing small buttons; what each direction does is a setting. The ⋮ menu offers it too.
+  const swipeLeftChoice = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().prefs.swipeLeft);
+  const swipeRightChoice = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().prefs.swipeRight);
+  const swipeAction = (choice: SwipeChoice): SwipeAction | null => {
+    switch (choice) {
+      case "read":
+        return row.bucket === "unread" ? { run: () => onMarkRead([row.key]), icon: "Check", label: "Read", color: ledColor(theme, "finished") } : null;
+      case "later":
+        return row.bucket === "unread" ? null : { run: () => onMarkUnread(row.key), icon: "Clock", label: "Later", color: theme.colors.foregroundMuted };
+      case "pin":
+        return { run: () => onSetPinned(row.key, !row.pinned), icon: row.pinned ? "PinOff" : "Pin", label: row.pinned ? "Unpin" : "Pin", color: theme.colors.accent };
+      case "hide":
+        return { run: () => getStore().setHidden(row.key, !row.parked), icon: row.parked ? "Eye" : "EyeOff", label: row.parked ? "Show" : "Hide", color: theme.colors.foregroundMuted };
+      default:
+        return null;
+    }
+  };
+  const leftAction = swipeAction(swipeLeftChoice);
+  const rightAction = swipeAction(swipeRightChoice);
+  const swipeLeft = leftAction?.run ?? null;
+  const swipeRight = rightAction?.run ?? null;
   const swipeActions = useRef({ left: swipeLeft, right: swipeRight });
   swipeActions.current = { left: swipeLeft, right: swipeRight };
   const [swipe, setSwipe] = useState(0);
@@ -840,6 +868,17 @@ function ChatRow({
         </View>
       );
     }
+    // A catch-up's next step carries a "Next" tag, so it is not mistaken for the agent's own words.
+    if (token.id === "reply" && shownNext(row) !== null) {
+      return (
+        <View key="reply" style={[fixed, { flexDirection: "row", alignItems: "center", gap: 5 }]}>
+          <Text style={{ fontSize: smallFont - 1.5, fontWeight: "700", letterSpacing: 0.4, color: theme.colors.accent }}>NEXT</Text>
+          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: smallFont, color: theme.colors.foregroundMuted }}>
+            {text}
+          </Text>
+        </View>
+      );
+    }
     const subs = isTitle ? (row.runningSubAgents ?? 0) : 0;
     const drafted = isTitle && draft;
     const waiting = isTitle ? (row.queued ?? 0) : 0;
@@ -1072,7 +1111,7 @@ function ChatRow({
       pressable
     );
   // What the swipe does shows behind the row as it slides.
-  const hint = swipe < 0 ? swipeLeft && { icon: "Check", label: "Read", color: ledColor(theme, "finished"), end: true } : swipe > 0 ? swipeRight && { icon: "Clock", label: "Later", color: theme.colors.foregroundMuted, end: false } : null;
+  const hint = swipe < 0 ? leftAction && { ...leftAction, end: true } : swipe > 0 ? rightAction && { ...rightAction, end: false } : null;
   const swipeable = (
     <View {...swiper.panHandlers} style={{ position: "relative", overflow: "hidden", borderRadius: 8 }}>
       {hint ? (
@@ -1344,6 +1383,10 @@ export interface TriageListProps {
   rename?: { key: string; id: number } | null;
   /** Told the rows on screen, in order (not folded away), so the arrow keys can step through them. */
   onVisibleRows?: (keys: readonly string[]) => void;
+  /** The chats grouped by project instead of by section (not while searching). */
+  byProject?: boolean;
+  /** Under each chat that needs you: its question with answer buttons, its error, or its catch-up (the Inbox popup). */
+  cards?: boolean;
 }
 
 export function TriageList({
@@ -1369,6 +1412,8 @@ export function TriageList({
   selectedKey = null,
   rename = null,
   onVisibleRows,
+  byProject = false,
+  cards = false,
 }: TriageListProps) {
   const folded = useCollapsed();
   // Alt+J: unfold the host and section that hide the chat on screen.
@@ -1538,6 +1583,66 @@ export function TriageList({
 
   if (footer === "only") return footerNode;
 
+  if (byProject && !searching) {
+    const groups = groupByProject(shown);
+    // The heading names the project, so its rows leave it out.
+    const groupLines = lines.map((line) => line.filter((token) => token.id !== "project"));
+    return (
+      <CardLayer>
+        {groups.length === 0 ? <Text style={styles.muted}>{emptyText}</Text> : null}
+        {groups.map((group) => {
+          const foldKey = `project:${group.key}`;
+          const isGroupFolded = folded.has(foldKey);
+          const projectId = snapshot.workspaces.find((workspace) => workspace.hostId === group.hostId && workspace.treeProject === group.name)?.projectId;
+          return (
+            <Fragment key={group.key}>
+              <ProjectHeading
+                theme={theme}
+                compact={compact}
+                group={group}
+                projectId={projectId}
+                showHost={hostCount > 1}
+                folded={isGroupFolded}
+                onToggle={() => toggleCollapsed(foldKey)}
+              />
+              {isGroupFolded
+                ? null
+                : group.rows.map((row) => (
+                    <TriageRowView
+                      key={row.key}
+                      row={row}
+                      theme={theme}
+                      compact={compact}
+                      narrow={narrow}
+                      showHost={false}
+                      hostColor={hostColorNames[row.hostId]}
+                      lines={groupLines}
+                      columns={columns}
+                      current={row.key === openKey}
+                      fullNames={prefs.showTooltip}
+                      cardTransparency={prefs.tooltipTransparency}
+                      onOpen={onOpen}
+                      onMarkRead={onMarkRead}
+                      onMarkUnread={onMarkUnread}
+                      onSetPinned={onSetPinned}
+                      onRename={onRename}
+                      selected={row.key === selectedKey}
+                      renameNow={row.key === rename?.key ? rename.id : undefined}
+                      onRenameEnd={row.key === renaming ? () => setRenaming(null) : undefined}
+                    />
+                  ))}
+            </Fragment>
+          );
+        })}
+        {errors.map((error) => (
+          <Text key={error} style={styles.error}>
+            {error}
+          </Text>
+        ))}
+      </CardLayer>
+    );
+  }
+
   return (
     <CardLayer>
       {hosts.length >= 2 && !hideHostFilter ? (
@@ -1662,6 +1767,7 @@ export function TriageList({
                 renameNow={row.key === rename?.key ? rename.id : undefined}
                 onRenameEnd={row.key === renaming ? () => setRenaming(null) : undefined}
               />
+              {cards ? <InboxCard theme={theme} compact={compact} row={row} /> : null}
               </View>
               )}
             </Fragment>

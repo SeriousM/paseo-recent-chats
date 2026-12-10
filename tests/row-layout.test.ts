@@ -50,11 +50,12 @@ function row(patch: Partial<TriageRow> = {}): TriageRow {
 }
 
 describe("default layout", () => {
-  it("is host, light, project, workspace, tab name on line 1 and branch, agent, age (off) on line 2", () => {
+  it("is host, light, project, workspace, tab name on line 1, branch, agent, age (off) on line 2 and the reply on line 3", () => {
     const layout = resetLayout();
     expect(ids(tokensOfLine(layout, 1))).toEqual(["host", "led", "project", "workspace", "title"]);
     expect(ids(tokensOfLine(layout, 2))).toEqual(["branch", "agent", "age"]);
-    expect(layout.map((token) => token.maxChars)).toEqual([6, 0, 10, 10, 0, 24, 0, 6]);
+    expect(ids(tokensOfLine(layout, 3))).toEqual(["reply"]);
+    expect(layout.map((token) => token.maxChars)).toEqual([6, 0, 10, 10, 0, 24, 0, 6, 0]);
     expect(layout.filter((token) => !token.enabled).map((token) => token.id)).toEqual(["age"]);
   });
 
@@ -66,14 +67,14 @@ describe("default layout", () => {
 });
 
 describe("normalizeLayout", () => {
-  it("keeps the first of a repeated token and appends missing ones switched off", () => {
+  it("keeps the first of a repeated token and appends missing ones switched off (the reply on)", () => {
     const stored: RowToken[] = [
       { id: "title", enabled: true, line: 1, maxChars: 0 },
       { id: "title", enabled: false, line: 2, maxChars: 5 },
       { id: "host", enabled: true, line: 1, maxChars: 6 },
     ];
     const layout = normalizeLayout(stored);
-    expect(ids(layout)).toEqual(["title", "host", "led", "project", "workspace", "branch", "agent", "age"]);
+    expect(ids(layout)).toEqual(["title", "host", "led", "project", "workspace", "branch", "agent", "age", "reply"]);
     expect(layout.find((token) => token.id === "title")?.maxChars).toBe(0);
     expect(layout.filter((token) => !token.enabled).map((token) => token.id)).toEqual([
       "led",
@@ -83,6 +84,14 @@ describe("normalizeLayout", () => {
       "agent",
       "age",
     ]);
+  });
+
+  it("adds a stored layout's missing reply switched on, on a new last line, and leaves the rest as it was", () => {
+    const stored = placeTokenOnNewLine(resetLayout().filter((token) => token.id !== "reply"), "age", 3);
+    const layout = normalizeLayout(stored);
+    expect(layout.slice(0, -1)).toEqual(stored);
+    expect(layout.at(-1)).toEqual({ id: "reply", enabled: true, line: 4, maxChars: 0, mono: false });
+    expect(lineCount(layout)).toBe(4);
   });
 
   it("closes gaps in line numbers and keeps token order inside a line", () => {
@@ -105,6 +114,7 @@ describe("normalizeLayout", () => {
       ["branch", 3],
       ["agent", 3],
       ["age", 3],
+      ["reply", 4],
     ]);
   });
 
@@ -124,7 +134,7 @@ describe("editing", () => {
   it("toggles one token without touching the others", () => {
     const next = setEnabled(resetLayout(), "branch", false);
     expect(next.find((token) => token.id === "branch")?.enabled).toBe(false);
-    expect(next.filter((token) => token.enabled)).toHaveLength(6);
+    expect(next.filter((token) => token.enabled)).toHaveLength(7);
   });
 
   it("sets a length and clamps it", () => {
@@ -151,13 +161,14 @@ describe("editing", () => {
 
   it("leaves the very first and very last place alone", () => {
     expect(moveToken(resetLayout(), "host", -1)).toEqual(resetLayout());
-    expect(moveToken(resetLayout(), "age", 1)).toEqual(resetLayout());
+    expect(moveToken(resetLayout(), "reply", 1)).toEqual(resetLayout());
   });
 
   it("closes a line that becomes empty", () => {
     let layout = moveToken(resetLayout(), "branch", -1);
     layout = moveToken(layout, "agent", -1);
     layout = moveToken(layout, "age", -1);
+    layout = moveToken(layout, "reply", -1);
     expect(lineCount(layout)).toBe(1);
     expect(new Set(layout.map((token) => token.line))).toEqual(new Set([1]));
   });
@@ -175,8 +186,8 @@ describe("editing", () => {
   it("clamps the position and treats a line past the end as a new line", () => {
     expect(ids(tokensOfLine(placeToken(resetLayout(), "host", 2, 99), 2))).toEqual(["branch", "agent", "age", "host"]);
     const added = placeToken(resetLayout(), "host", 9, 0);
-    expect(lineCount(added)).toBe(3);
-    expect(ids(tokensOfLine(added, 3))).toEqual(["host"]);
+    expect(lineCount(added)).toBe(4);
+    expect(ids(tokensOfLine(added, 4))).toEqual(["host"]);
   });
 
   it("has no limit on the number of lines", () => {
@@ -184,16 +195,16 @@ describe("editing", () => {
     for (const id of ["host", "led", "project", "workspace", "title", "branch"] as const) {
       layout = placeTokenOnNewLine(layout, id, lineCount(layout) + 1);
     }
-    expect(lineCount(layout)).toBe(7);
-    expect(visibleLines(layout)).toHaveLength(7);
-    expect(ids(layout)).toEqual(["agent", "age", "host", "led", "project", "workspace", "title", "branch"]);
+    expect(lineCount(layout)).toBe(8);
+    expect(visibleLines(layout)).toHaveLength(8);
+    expect(ids(layout)).toEqual(["agent", "age", "reply", "host", "led", "project", "workspace", "title", "branch"]);
   });
 
   it("puts a token on a new line at a chosen position", () => {
     const top = placeTokenOnNewLine(resetLayout(), "title", 1);
     expect(ids(tokensOfLine(top, 1))).toEqual(["title"]);
     expect(ids(tokensOfLine(top, 2))).toEqual(["host", "led", "project", "workspace"]);
-    expect(lineCount(top)).toBe(3);
+    expect(lineCount(top)).toBe(4);
   });
 
   it("gives a token a line of its own under its line, and ignores a token that is alone", () => {
@@ -212,9 +223,9 @@ describe("editing", () => {
 
   it("visibleLines leaves out switched-off tokens and lines with nothing on", () => {
     const layout = setEnabled(setEnabled(resetLayout(), "led", false), "agent", false);
-    expect(visibleLines(layout).map(ids)).toEqual([["host", "project", "workspace", "title"], ["branch"]]);
+    expect(visibleLines(layout).map(ids)).toEqual([["host", "project", "workspace", "title"], ["branch"], ["reply"]]);
     const noSecond = setEnabled(setEnabled(resetLayout(), "branch", false), "agent", false);
-    expect(visibleLines(noSecond)).toHaveLength(1);
+    expect(visibleLines(noSecond).map(ids)).toEqual([["host", "led", "project", "workspace", "title"], ["reply"]]);
   });
 });
 
@@ -275,7 +286,7 @@ describe("columnChars", () => {
 describe("monospace option", () => {
   it("defaults to monospace for workspace and branch only, so the project is proportional", () => {
     const mono = Object.fromEntries(resetLayout().map((token) => [token.id, tokenMono(token)]));
-    expect(mono).toEqual({ host: false, led: false, project: false, workspace: true, title: false, branch: true, agent: false, age: true });
+    expect(mono).toEqual({ host: false, led: false, project: false, workspace: true, title: false, branch: true, agent: false, age: true, reply: false });
   });
 
   it("falls back to the item's default for layouts saved before the option existed", () => {

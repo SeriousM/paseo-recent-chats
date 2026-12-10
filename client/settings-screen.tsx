@@ -7,51 +7,35 @@ import type { RowToken } from "../shared/layout";
 import { pillsInOrder, type PillId, type Prefs } from "../shared/settings";
 import { IconButton, LayoutEditor, LayoutPreview, TooltipPreview } from "./layout-editor";
 import { DEFAULT_PREFS } from "./prefs";
-import { ProjectsPreview } from "./projects-view";
 import { BOTH_VIEWS, presetOptions, SectionEditor } from "./section-editor";
 import { Dimmed, ResetTabButton, Segmented, TabBar } from "./settings-tabs";
 import { Slider } from "./slider";
 import { sameLayout } from "./row-layout";
 import { useRecents } from "./use-recents";
-import { updateViewMode, useViewMode } from "./view-mode";
-import type { UpdateCheck } from "./store";
+import { useViewMode } from "./view-mode";
+import type { RecentsStore, UpdateCheck } from "./store";
+import { getStore } from "./runtime";
 import { copyText } from "./row-menu";
 import { PHONE_ROW_ONLY } from "./sidebar-item";
 import { clipboardWriter, readUserAgent } from "./web";
 
 /** Each composer pill's switch in the settings. */
-const PILL_SETTINGS: Record<PillId, { label: string; hint: string; key: "showInboxPill" | "showLaterPill" | "showHostPill" }> = {
+const PILL_SETTINGS: Record<PillId, { label: string; hint: string; key: "showInboxPill" | "showLaterPill" | "showHostPill" | "showCatchUpPill" }> = {
   inbox: {
     label: "Inbox pill",
     hint: "Counts and the chat list inside every chat. Also tells the plugin which chat is open (highlight, back and forward).",
     key: "showInboxPill",
   },
   later: { label: "Later pill", hint: "Marks the current chat unread.", key: "showLaterPill" },
+  catchup: { label: "Catch up pill", hint: "Has a small model write where the chat stands and what comes next. Only on hosts with a catch-up model (Catch-up tab).", key: "showCatchUpPill" },
   host: { label: "Host pill", hint: "The host the chat runs on, in the colour you gave it in Paseo. A press jumps to your previous message (desktop and web).", key: "showHostPill" },
 };
 
-/** The Projects tree's switches, in the order they are shown. */
-const PROJECT_SWITCHES: readonly [keyof Prefs["projectsShow"], string, string][] = [
-  ["branch", "Branch", "The git branch under each workspace."],
-  ["mainBranch", "Also main and master", "Off: the branch is shown only when it is not main or master."],
-  ["kind", "Checkout or worktree", "The small tag after the workspace name."],
-  ["diff", "Line changes", "+added \u2212removed of the workspace."],
-  ["hostTag", "Host tag on projects", "Only when projects are not grouped by host."],
-  ["age", "Age of each chat", "How long ago, placed as in the row layout."],
-  ["agent", "Agent of each chat", "The harness and model the chat runs on, placed as in the row layout."],
-];
-
-const VIEW_OPTIONS = [
-  { label: "Automatic (Projects on wide screens, Triage on phones)", value: "auto" },
-  { label: "Projects", value: "projects" },
-  { label: "Triage", value: "triage" },
-] as const;
-
-type TabId = "list" | "projects" | "sidebar" | "version";
+type TabId = "list" | "catchup" | "sidebar" | "version";
 
 const TABS: readonly { id: TabId; label: string }[] = [
   { id: "list", label: "List" },
-  { id: "projects", label: "Projects" },
+  { id: "catchup", label: "Catch-up" },
   { id: "sidebar", label: "Sidebar & pills" },
   { id: "version", label: "Version & help" },
 ];
@@ -73,8 +57,10 @@ const RESET_KEYS: Record<Exclude<TabId, "version">, readonly (keyof Prefs)[]> = 
     "showTooltip",
     "tooltipTransparency",
     "dimQuietRows",
+    "swipeLeft",
+    "swipeRight",
   ],
-  projects: ["projectsGroupByHost", "chatsPerWorkspace", "staleDays", "projectsShow"],
+  catchup: ["catchUpModels"],
   sidebar: ["sidebarHeightPhone", "sidebarHeightDesktop", "showInboxPill", "showLaterPill", "showHostPill", "pillOrder", "laterBehavior", "colorOwnMessages", "showHistoryBar"],
 };
 
@@ -109,10 +95,49 @@ type PreviewDevice = "desktop" | "phone";
 let lastTab: TabId = "list";
 let lastPreviewDevice: PreviewDevice | null = null;
 
+const SWIPE_OPTIONS = [
+  { label: "Nothing", value: "off" },
+  { label: "Mark read", value: "read" },
+  { label: "Later (unread)", value: "later" },
+  { label: "Pin or unpin", value: "pin" },
+  { label: "Hide or show", value: "hide" },
+] as const;
+
+/** The catch-up model of one host: the models its providers offer, loaded when shown. */
+function CatchUpModel({ hostId, label, value }: { hostId: string; label: string; value: string | null }) {
+  const [providers, setProviders] = useState<Awaited<ReturnType<RecentsStore["listModels"]>> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    getStore()
+      .listModels(hostId)
+      .then(
+        (list) => live && setProviders(list),
+        (reason: unknown) => live && setError(reason instanceof Error ? reason.message : String(reason)),
+      );
+    return () => {
+      live = false;
+    };
+  }, [hostId]);
+  const options = [
+    { label: "None (Catch up is off on this host)", value: "" },
+    ...(providers ?? []).flatMap((provider) => provider.models.map((model) => ({ label: `${provider.label} \u00B7 ${model.label}`, value: model.id }))),
+  ];
+  if (value && !options.some((option) => option.value === value)) options.push({ label: value, value });
+  return (
+    <SettingsSelect
+      label={label}
+      hint={error ? `Could not list the models: ${error}` : providers === null ? "Loading the models\u2026" : "A small, fast model is enough."}
+      value={value ?? ""}
+      options={options}
+      onValueChange={(next) => getStore().setCatchUpModel(hostId, next || null)}
+    />
+  );
+}
+
 /**
- * Settings in four tabs: the list rows and both views, the Projects view, the sidebar and composer
- * pills, and version and help. The List and Projects tabs keep one preview in view: beside the options
- * on wide windows, above them on narrow ones.
+ * Settings in four tabs: the list rows, catch-up, the sidebar and composer pills, and version and help.
+ * The List tab keeps a preview in view: beside the options on wide windows, above them on narrow ones.
  */
 export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
   const { store, snapshot } = useRecents();
@@ -161,7 +186,7 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
           platform: Platform.OS,
           userAgent: readUserAgent(),
           compact,
-          viewMode: { ...mode, toggled: mode.toggled.length, legacyPins: mode.legacyPins.length },
+          viewMode: mode,
         },
         ...store.diagnostics(),
       },
@@ -269,6 +294,16 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
             value={prefs.groupHeadings}
             onValueChange={(next) => change({ groupHeadings: next })}
           />
+          {(["swipeLeft", "swipeRight"] as const).map((key) => (
+            <SettingsSelect
+              key={key}
+              label={key === "swipeLeft" ? "Swipe left (phone)" : "Swipe right (phone)"}
+              hint="What a swipe across a row does on a phone. The long-press menu has every action."
+              value={prefs[key]}
+              options={SWIPE_OPTIONS}
+              onValueChange={(next) => change({ [key]: next })}
+            />
+          ))}
         </SettingsCard>
         <SettingsCard>
           <SectionEditor theme={theme} compact={compact} prefs={prefs} onChange={change} />
@@ -306,65 +341,21 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
     </>
   );
 
-  const projectsOptions = (
+  const catchUpOptions = (
     <>
-      <SettingsSection title="This device">
+      <SettingsSection title="Catch-up">
+        <Text style={muted}>
+          {"\u2726 Catch up under a chat has a small model read its last turns and write where the chat stands and what comes next, in two short lines. It runs on the chat's own host, so each host needs a model. It costs a few tokens per press; the start of the agent's last reply is shown for free."}
+        </Text>
         <SettingsCard>
-          <SettingsSelect
-            label="View"
-            hint="Which list the sidebar shows on this device. Also switched in the sidebar's first row. Not synced."
-            value={mode.view ?? "auto"}
-            options={VIEW_OPTIONS}
-            onValueChange={(next) => updateViewMode({ view: next === "auto" ? null : next })}
-          />
-          <SettingsSwitch
-            label={`Projects: only the last ${prefs.inactiveWindowDays} days`}
-            hint="Hides workspaces with nothing newer than the inactive window (List tab). Pinned ones stay. Same as the filter above the tree. Not synced."
-            value={mode.activeOnly}
-            onValueChange={(next) => updateViewMode({ activeOnly: next })}
-          />
+          {hosts.length === 0 ? (
+            <Text style={[muted, { padding: 12 }]}>No host is connected.</Text>
+          ) : (
+            hosts.map((host) => <CatchUpModel key={host.id} hostId={host.id} label={host.label} value={prefs.catchUpModels[host.id] ?? null} />)
+          )}
         </SettingsCard>
       </SettingsSection>
-
-      <SettingsSection title="Projects view">
-        <SettingsCard>
-          <SettingsSwitch
-            label="Group by host"
-            hint="A heading per host above its projects. Off: one list of projects, each with its host's tag. Also in the Hosts dropdown."
-            value={prefs.projectsGroupByHost}
-            onValueChange={(next) => change({ projectsGroupByHost: next })}
-          />
-          {numberSelect({
-            key: "chatsPerWorkspace",
-            label: "Chats per workspace",
-            hint: "The rest fold into \u201C+N older\u201D. Chats that need you, run or are pinned always show.",
-            presets: [1, 2, 3, 4, 5, 8, 10],
-          })}
-          {numberSelect({
-            key: "staleDays",
-            label: "Stale after",
-            hint: "The \u201CStale\u201D cleanup filter above the tree lists chats with nothing newer than this, to archive them.",
-            presets: [14, 30, 60, 90, 180, 365],
-            unit: " days",
-          })}
-          {PROJECT_SWITCHES.map(([key, label, hint]) => {
-            const off = (key === "mainBranch" && !prefs.projectsShow.branch) || (key === "hostTag" && prefs.projectsGroupByHost);
-            return (
-              <Dimmed key={key} off={off}>
-                <SettingsSwitch
-                  label={label}
-                  hint={hint}
-                  value={prefs.projectsShow[key]}
-                  disabled={off}
-                  onValueChange={(next) => change({ projectsShow: { ...prefs.projectsShow, [key]: next } })}
-                />
-              </Dimmed>
-            );
-          })}
-        </SettingsCard>
-      </SettingsSection>
-
-      {resetButton(RESET_KEYS.projects)}
+      {resetButton(RESET_KEYS.catchup)}
     </>
   );
 
@@ -610,8 +601,6 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
         <LayoutPreview theme={theme} compact={previewCompact} layout={draft} groupByHost={prefs.groupByHost} />
         {prefs.showTooltip ? <TooltipPreview theme={theme} transparency={prefs.tooltipTransparency} /> : null}
       </>
-    ) : tab === "projects" ? (
-      <ProjectsPreview theme={theme} compact={previewCompact} prefs={prefs} layout={draft} />
     ) : null;
   const preview = previewContent ? (
     <View style={{ gap: 8 }}>
@@ -635,7 +624,7 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
 
   const options: Record<TabId, ReactNode> = {
     list: listOptions,
-    projects: projectsOptions,
+    catchup: catchUpOptions,
     sidebar: sidebarOptions,
     version: versionOptions,
   };

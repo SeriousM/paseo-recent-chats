@@ -1,0 +1,228 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recent Chats — new look (R3 G1 H3 P2 C2 V2)</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#141417;--panel2:#1b1b1f;--line:#26262c;--fg:#ececf1;--mut:#8b8b96;--dim:#5c5c66;
+--blue:#5b9cf5;--amber:#f5b83d;--red:#f2645a;--green:#4cc38a;--violet:#a78bfa;--orange:#f59e3d;--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 "Segoe UI",Inter,system-ui,sans-serif}
+header.page{padding:28px 32px 8px;max-width:1500px;margin:auto}h1{font-size:22px;margin:0 0 6px}h2{font-size:17px;margin:0}
+.lead{color:var(--mut);max-width:900px}
+section{max-width:1500px;margin:26px auto;padding:0 32px}
+.sechead{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}.sechead .tag{font:600 12px var(--mono);color:var(--violet)}
+.why{color:var(--mut);margin:2px 0 12px;max-width:1000px}
+.opts{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.opt{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;width:380px;transition:border-color .15s}
+.opt:hover{border-color:#3a3a44}.opt.sel{border-color:var(--blue);box-shadow:0 0 0 3px #5b9cf533}
+.opt .lbl{display:flex;justify-content:space-between;align-items:center;margin:0 2px 8px;font-weight:600}
+.opt .lbl small{font-weight:400;color:var(--mut)}.opt .note{color:var(--mut);font-size:12.5px;margin:8px 2px 0}
+.opt .pick{font:600 11px var(--mono);padding:2px 7px;border-radius:99px;background:var(--panel2);color:var(--mut)}
+.opt.sel .pick{background:var(--blue);color:#06101f}
+.sb{background:#0e0e11;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:13px}
+/* shared bits */
+.mono{font-family:var(--mono)}.mut{color:var(--mut)}.dim{color:var(--dim)}.g{color:var(--green)}.r{color:var(--red)}
+.cnt{display:inline-flex;gap:8px;font-weight:600;font-size:13px}.cnt .q{color:var(--amber)}.cnt .e{color:var(--red)}.cnt .u{color:var(--blue)}
+.hdr{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}.hdr b{font-size:14px}.hdr .sp{flex:1}.ico{color:var(--mut);font-size:14px}
+.search{margin:4px 10px 8px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--dim);background:#121215}
+.seg{display:flex;margin:0 10px 8px;background:#121215;border:1px solid var(--line);border-radius:9px;padding:3px}
+.seg span{flex:1;text-align:center;padding:5px 0;border-radius:6px;color:var(--mut);font-size:12.5px}.seg span.on{background:#26262c;color:var(--fg);font-weight:600}
+.seg span i{font-style:normal;color:var(--dim);margin-left:4px}
+/* group headers */
+.grp{display:flex;align-items:center;gap:8px;padding:7px 10px 7px 12px;background:#141418;border-top:1px solid var(--line);border-left:3px solid transparent;font-weight:650}
+.grp .chip{font:600 11px var(--mono);background:#26262c;color:var(--mut);border-radius:99px;padding:1px 7px}.grp .sp{flex:1}.grp .act{color:var(--dim);font-weight:400}
+.grp.plain{background:none;border-left:none;font:600 11px var(--mono);letter-spacing:.06em;color:var(--mut);text-transform:uppercase;padding:9px 12px 4px}
+/* rows */
+.row{display:flex;gap:9px;padding:6px 10px 6px 12px;align-items:flex-start;position:relative}
+.row:hover{background:#17171b}.row.cur{background:#1c1c22}.row.cur::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:3px;border-radius:2px;background:var(--blue)}
+.row .st{width:16px;flex:none;display:flex;justify-content:center;padding-top:2px}
+.row .body{flex:1;min-width:0}.row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t.unread{font-weight:650}.row .meta{font:12px var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.row .reply{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.row .cu{font-size:12px;color:#b9b9c4;margin-top:2px;line-height:1.35}.row .cu b{color:var(--violet);font-weight:600;font-size:11px;margin-right:4px}
+.row .age{color:var(--dim);font-size:12px;flex:none;padding-top:1px}.row .more{color:var(--dim);flex:none;padding-top:1px}
+.row.one{align-items:center;padding:4px 10px 4px 12px;min-height:28px}.row.one .ws{color:var(--mut);font-size:12px;flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.one .age{width:26px;padding:0}.row.one .st{padding:0}
+.row.quiet .t,.row.quiet .meta,.row.quiet .reply{opacity:.62}
+.marks{display:inline-flex;gap:5px;margin-left:6px;vertical-align:1px;font-size:11px}
+/* status glyphs */
+.led{width:8px;height:8px;border-radius:50%;display:inline-block;margin-top:4px}
+.spin{width:12px;height:12px;border:2px solid var(--violet);border-right-color:transparent;border-radius:50%;display:inline-block;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.gq{color:var(--amber);font-size:13px;line-height:1;display:inline-flex}.qi{vertical-align:-2px}.ge{color:var(--red);font-size:13px;line-height:1;display:inline-flex}.gu{width:8px;height:8px;border-radius:50%;background:var(--blue);display:inline-block;margin-top:4px}
+.go{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--dim);display:inline-block;margin-top:4px}
+/* popup */
+.pop{background:#18181c;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px}
+.pop h3{margin:0 0 2px;font-size:15px}.pop .sub{color:var(--mut);font-size:12px;margin-bottom:8px}
+.card{border-radius:9px;padding:9px 10px;margin-bottom:6px;background:#1f1f24}.card.ask{background:#2a2417}.card.err{background:#2b1b1b}
+.card .ti{font-weight:650}.card .ti span{font-weight:400;color:#cfcfd6}.card .m{color:var(--mut);font-size:12px}
+.card pre{font:12px var(--mono);color:#cfcfd6;margin:6px 0;white-space:pre-wrap}.card.err pre{color:var(--red)}
+.btns{display:flex;gap:6px;margin-top:6px}.btn{border-radius:7px;padding:4px 12px;font-weight:600;font-size:12.5px;border:1px solid var(--line);color:var(--fg)}
+.btn.deny{border-color:var(--red);color:var(--red)}.btn.allow{background:var(--blue);border-color:var(--blue);color:#06101f}.btn.ghost{color:var(--mut)}
+/* footer bar & composer */
+.composer{border:1px solid var(--line);border-radius:12px;background:#121215;padding:10px;color:var(--dim)}
+.pills{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.pill{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:12px;color:var(--mut)}
+.pill.hot{border-color:#5b4a8a;color:var(--violet)}
+.fbar{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);padding:6px 4px;border-top:1px solid var(--line)}
+.cucard{border:1px solid #3b3260;background:#191628;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12.5px}
+.cucard b{color:var(--violet)}
+/* picks bar */
+#picks{position:sticky;bottom:0;background:#0f0f13ee;border-top:1px solid var(--line);padding:12px 32px;display:flex;gap:14px;align-items:center;backdrop-filter:blur(6px)}
+#picks code{font:13px var(--mono);color:var(--fg);background:var(--panel2);padding:4px 8px;border-radius:6px;flex:1}
+#copy{background:var(--blue);color:#06101f;border:0;border-radius:7px;padding:7px 14px;font-weight:700;cursor:pointer}
+table.cmp{border-collapse:collapse;width:100%;max-width:1200px;font-size:13px}table.cmp td,table.cmp th{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+table.cmp th{color:var(--mut);font-weight:600}.win{color:var(--green);font-weight:600}.lose{color:var(--dim)}
+/* v2 additions */
+.app{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:760px;max-width:1240px;background:#0e0e11}
+.side{width:340px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:#0e0e11}
+.side .list{flex:1;overflow:auto}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+.chathead{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.chathead b{font-size:14px}.chathead .mut{font-size:12px}
+.msgs{flex:1;overflow:auto;padding:18px 22px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:720px;color:#d6d6de;font-size:13.5px}.msg.me{align-self:flex-end;background:#1d2433;border-radius:10px;padding:8px 12px;max-width:520px}
+.msg .who{font:600 11px var(--mono);color:var(--dim);margin-bottom:2px}
+.bottom{padding:0 16px 14px}
+.seg span{cursor:pointer}.pill{cursor:pointer}.pill:hover{border-color:#4a4a55;color:var(--fg)}
+.tail{display:inline-flex;gap:5px;margin-left:6px;font-size:11.5px;vertical-align:0;color:var(--mut)}
+.tail .rem{color:var(--amber)}.tail .stack{color:var(--blue)}.tail .pen{color:var(--orange)}
+.row .t{display:flex;align-items:center}.row .t .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .reply.cuq{color:#b9b0e6}.row .reply.cuq b{color:var(--violet);font:600 10.5px var(--mono);margin-right:4px}
+.wsh{font:11.5px var(--mono);color:var(--dim);padding:5px 12px 2px 30px}
+.fold{padding:8px 12px;color:var(--dim);font-size:12.5px;border-top:1px solid var(--line);cursor:pointer}
+.popwrap{position:absolute;left:16px;bottom:120px;width:400px;max-height:560px;overflow:auto;box-shadow:0 18px 50px #000a;display:none}
+.popwrap.on{display:block}
+.toast{position:absolute;left:50%;bottom:130px;transform:translateX(-50%);background:#26262c;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12.5px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.shimmer{background:linear-gradient(90deg,#2a2640 0%,#3d3566 50%,#2a2640 100%);background-size:200% 100%;animation:sh 1.2s linear infinite;border-radius:4px;height:10px;margin:5px 0}
+@keyframes sh{to{background-position:-200% 0}}
+.btn{cursor:pointer}.card .x{float:right;color:var(--dim);cursor:pointer}
+.hint{color:var(--mut);font-size:12.5px;max-width:1240px;margin:8px 0 0}
+.swipe{position:relative;overflow:hidden;border-radius:8px}.swipe .under{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-weight:600;font-size:12px}
+.swipe .over{position:relative;background:#0e0e11;transform:translateX(-90px)}
+.phone{width:330px;border:1px solid var(--line);border-radius:22px;padding:10px 0;background:#0e0e11}
+</style></head><body>
+<header class="page"><h1>Recent Chats — new look</h1>
+<p class="lead">Your picks: <b>R3</b> title + last reply · <b>G1</b> LED dot · <b>H3</b> split counts + tabs · <b>P2</b> actionable Inbox · <b>C2</b> last reply + Catch up pill · <b>V2</b> project list instead of the tree.
+Everything below is clickable: switch tabs, open the Inbox pill, Allow / Deny, press <b>✦ Catch up</b>, click a row to open it. Our own extras (Later, Remind me, Hide, drafts ✎, queued stack, chat icons, footer bar) stay.</p></header>
+<section><div class="app" id="app"></div><p class="hint">Desktop. The phone uses the same list full-width (see decision 3).</p></section>
+<section id="decisions"></section>
+<div id="picks"><span class="mut">Open points</span><code id="pickout"></code><button id="copy">Copy</button></div>
+<script>
+const Q=`<svg class="qi" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`;
+const W=`<svg class="qi" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
+const STACK=`<svg class="qi" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg>`;
+const PROJ={Everything:"var(--orange)",Everything_prod:"#e0803a",MailTemplatesMjml:"var(--red)",paseo:"var(--green)"};
+let C=[
+ {id:1,t:"Pretix",p:"Everything",ws:"master",age:"now",st:"run",reply:"Adding the ticket export endpoint; tests are running…",queued:1},
+ {id:2,t:"Release Mail",p:"Everything_prod",ws:"feature/13791_functions_mmg",age:"1h",st:"ask",reply:"May I run dotnet test on Functions.Tests?",ask:{tool:"Bash",cmd:"dotnet test Functions.Tests"}},
+ {id:3,t:"Templates for Invite user from platform",p:"MailTemplatesMjml",ws:"main",age:"19h",st:"unread",reply:"Done. Both invite variants compile to HTML under 100 KB.",cu:{l:"Invite templates built in MJML, both variants under 100 KB",n:"You: check Outlook dark mode, then merge"},icon:"✉️"},
+ {id:4,t:"Implement dev mail templates redesign",p:"MailTemplatesMjml",ws:"main",age:"20h",st:"err",reply:"Provider error 529: the model is overloaded. Try again in a moment."},
+ {id:5,t:"logoservice",p:"Everything",ws:"improve-logoservice-placeholder-logo",age:"5d",st:"unread",reply:"Placeholder now uses the brand initials on a hashed colour.",draft:1},
+ {id:6,t:"Platform Text Review",p:"Everything",ws:"master",age:"1d",st:"idle",reply:"I listed 14 wording fixes in review.md.",later:1,remind:"tomorrow 9:00",pinned:1},
+ {id:7,t:"frisbii poc prompt",p:"Everything",ws:"master",age:"1d",st:"idle",reply:"Prompt v3 saved; try it against the sample invoices.",later:1},
+ {id:8,t:"generate lead automation help center articles",p:"Everything_prod",ws:"feature/13791_functions_mmg",age:"1d",st:"idle",reply:"Six articles drafted in docs/help/.",pinned:1},
+ {id:9,t:"Recent chats plugin",p:"paseo",ws:"main",age:"2h",st:"idle",reply:"Pushed 12f28ef; this machine is updated.",cu:{l:"Back/forward is MRU now; typed messages promote the chat",n:"You: try it on the phone"},icon:"🧭"},
+ {id:10,t:"old spike: websocket relay",p:"paseo",ws:"spike/ws",age:"9d",st:"idle",reply:"Closed the spike; notes in SPIKE.md.",hidden:1},
+];
+let S={tab:"inbox",cur:1,pop:false,cu:{},hiddenOpen:false,toast:""};
+const led=st=>`<span class="led" style="background:${{run:'var(--green)',ask:'var(--amber)',err:'var(--red)',unread:'var(--blue)',idle:'#3a3a44'}[st]}"></span>`;
+const inInbox=c=>!c.hidden&&["ask","err","unread"].includes(c.st);
+const cuOf=c=>S.cu[c.id]==="done"?(c.cu||{l:"Ticket export endpoint in place, tests running",n:"Agent: finish tests; you: review the CSV columns"}):null;
+function tail(c){const a=[];if(c.remind)a.push(`<span class="rem">⏰ ${c.remind}</span>`);if(c.queued)a.push(`<span class="stack">${STACK}</span>`);if(c.icon)a.push(`<span>${c.icon}</span>`);if(c.draft)a.push(`<span class="pen">✎</span>`);return a.length?`<span class="tail">${a.join("")}</span>`:"";}
+function row(c){
+  const quiet=c.st==="idle"&&S.tab!=="later"&&S.tab!=="pinned";
+  const cu=cuOf(c);
+  const line2=cu&&D.line2==="next"?`<div class="reply cuq"><b>NEXT</b>${cu.n}</div>`:`<div class="reply">${c.reply}</div>`;
+  return `<div class="row ${S.cur===c.id?"cur":""} ${quiet?"quiet":""}" data-open="${c.id}"><span class="st">${led(c.st)}</span><div class="body"><div class="t ${c.st!=="idle"?"unread":""}"><span class="tt">${c.t}</span>${tail(c)}</div>${line2}</div><span class="age">${c.age}</span><span class="more">⋯</span></div>`;
+}
+function grp(name,color,n,body,extra=""){return `<div class="grp" style="border-left-color:${color}"><span style="color:${color}">🗀</span>${name}<span class="chip">${n}</span><span class="sp"></span>${extra}<span class="act">⌄ &nbsp;+</span></div>`+body;}
+function list(){
+  const v=C.filter(c=>!c.hidden);
+  if(S.tab==="inbox"){const order={ask:0,err:1,unread:2};return v.filter(inInbox).sort((a,b)=>order[a.st]-order[b.st]).map(row).join("")||`<div class="fold">All caught up</div>`;}
+  if(S.tab==="later")return v.filter(c=>c.later).map(row).join("");
+  if(S.tab==="pinned")return v.filter(c=>c.pinned).map(row).join("");
+  if(S.tab==="recent"){const h=C.filter(c=>c.hidden);return v.map(row).join("")+`<div class="fold" data-hidden>${S.hiddenOpen?"▾":"▸"} Hidden ${h.length}</div>`+(S.hiddenOpen?h.map(row).join(""):"");}
+  const by={};v.forEach(c=>(by[c.p]=by[c.p]||[]).push(c));
+  return Object.entries(by).map(([p,l])=>{
+    const ws={};l.forEach(c=>(ws[c.ws]=ws[c.ws]||[]).push(c));
+    const multi=Object.keys(ws).length>1;
+    const u=l.filter(inInbox).length;
+    return grp(p,PROJ[p],l.length,Object.entries(ws).map(([w,cs])=>(multi?`<div class="wsh">⎇ ${w}</div>`:"")+cs.map(row).join("")).join(""),u?`<span class="cnt"><span class="u">● ${u}</span></span>&nbsp;&nbsp;`:"");
+  }).join("");
+}
+function counts(){const v=C.filter(c=>!c.hidden),n=s=>v.filter(c=>c.st===s).length;return `<span class="cnt">${n("ask")?`<span class="q">${Q} ${n("ask")}</span>`:""}${n("err")?`<span class="e">${W} ${n("err")}</span>`:""}${n("unread")?`<span class="u">● ${n("unread")}</span>`:""}</span>`;}
+function side(){
+  const v=C.filter(c=>!c.hidden);
+  const tabs=[["inbox","Inbox",v.filter(inInbox).length],["later","Later",v.filter(c=>c.later).length],["recent","Recent",v.length],["pinned","Pinned",v.filter(c=>c.pinned).length],["projects","Projects",Object.keys(Object.fromEntries(v.map(c=>[c.p,1]))).length]];
+  if(D.proj==="toggle")tabs.pop();
+  const toggle=D.proj==="toggle"?`<span class="ico" title="Group by project" data-tab="${S.tab==="projects"?"inbox":"projects"}" style="cursor:pointer;${S.tab==="projects"?"color:var(--blue)":""}">🗀</span>`:"";
+  return `<div class="side"><div class="hdr"><b>Recent chats</b>${counts()}<span class="sp"></span>${toggle}<span class="ico">⊞ &nbsp;⚙</span></div>
+  <div class="search">⌕ Search chats, workspaces, terminals &nbsp;<span class="dim mono" style="font-size:11px">Alt+S</span></div>
+  ${S.tab==="projects"&&D.proj==="toggle"?"":`<div class="seg">${tabs.map(([k,l,n])=>`<span data-tab="${k}" class="${S.tab===k?"on":""}">${l}<i>${n}</i></span>`).join("")}</div>`}
+  <div class="list">${list()}</div></div>`;
+}
+function cucard(c){
+  const s=S.cu[c.id];
+  if(s==="writing")return `<div class="cucard"><span class="mut">Last reply</span> — ${c.reply}<div class="shimmer" style="width:85%"></div><div class="shimmer" style="width:60%"></div><div class="mut" style="font-size:11px">✦ Catching up… haiku-4-5 reads the last 8 turns</div></div>`;
+  const cu=cuOf(c);
+  if(cu)return `<div class="cucard"><span class="x" data-cuclose>✕</span><b>LEFT</b> ${cu.l}<br><b>NEXT</b> ${cu.n}<div class="mut" style="font-size:11px;margin-top:4px">haiku-4-5 · written just now · shown in the row, Inbox and on every device</div></div>`;
+  return "";
+}
+function popup(){
+  const v=C.filter(inInbox),order={ask:0,err:1,unread:2};v.sort((a,b)=>order[a.st]-order[b.st]);
+  const un=v.filter(c=>c.st==="unread").length;
+  const card=c=>{
+    const head=`<div class="ti" data-open="${c.id}" style="cursor:pointer">${c.st==="ask"?`<span class="gq">${Q}</span>`:c.st==="err"?`<span class="ge">${W}</span>`:`<span class="gu"></span>`} ${c.t}</div><div class="m">${{ask:"Asks you",err:"Agent error",unread:"Unread"}[c.st]} · ${c.p} · ${c.age}</div>`;
+    if(c.st==="ask")return `<div class="card ask">${head}<pre>${c.ask.tool}: ${c.ask.cmd}</pre><div class="btns"><span class="btn deny" data-act="deny:${c.id}">Deny</span><span class="btn allow" data-act="allow:${c.id}">Allow</span><span class="btn ghost" data-open="${c.id}">Open</span></div></div>`;
+    if(c.st==="err")return `<div class="card err">${head}<pre>${c.reply}</pre><div class="btns"><span class="btn" data-act="retry:${c.id}">Retry</span><span class="btn ghost" data-open="${c.id}">Open</span></div></div>`;
+    const cu=cuOf(c)||c.cu;
+    return `<div class="card">${head}<div class="m" style="margin-top:4px;color:#cfcfd6">${cu?`<b style="color:var(--violet)">LEFT</b> ${cu.l}<br><b style="color:var(--violet)">NEXT</b> ${cu.n}`:c.reply}</div><div class="btns"><span class="btn ghost" data-act="later:${c.id}">Later</span><span class="btn ghost" data-act="read:${c.id}">Mark read</span></div></div>`;
+  };
+  return `<div class="pop"><span class="x" data-pop style="float:right;color:var(--dim);cursor:pointer">✕</span><h3>Inbox</h3><div class="sub">${v.length} chats · questions and errors first</div>${v.map(card).join("")||`<div class="m">All caught up</div>`}${un?`<div class="m" style="padding:6px 2px;cursor:pointer" data-act="allread">✓✓ Mark ${un} unread as read</div>`:""}<div class="m dim" style="padding:2px">bazzite is offline, so its chats are not checked.</div></div>`;
+}
+function main(){
+  const c=C.find(x=>x.id===S.cur),i=C.filter(x=>!x.hidden).indexOf(c),all=C.filter(x=>!x.hidden);
+  const prev=all[(i+1)%all.length],next=all[(i+all.length-1)%all.length];
+  const n=C.filter(inInbox).length;
+  return `<div class="main"><div class="chathead">${led(c.st)}<b>${c.t}</b><span class="mut mono">${c.p} · ${c.ws}</span></div>
+  <div class="msgs"><div class="msg me">${c.st==="ask"?"Run the function tests and fix what breaks.":"Please continue with this."}</div><div class="msg"><div class="who">AGENT</div>${c.reply}</div></div>
+  <div class="bottom">${cucard(c)}<div class="fbar"><span>← ${prev.t}</span><span>${next.t} →</span></div>
+  <div class="pills"><span class="pill" data-pop>Inbox ${n}</span><span class="pill" data-act="later:${c.id}">${c.later?"Later ✓":"Later"}</span><span class="pill">DESKTOP-U12KP1A</span><span class="pill hot" data-act="cu:${c.id}">✦ Catch up</span></div>
+  <div class="composer">Message the agent…</div></div>
+  <div class="popwrap ${S.pop?"on":""}">${popup()}</div><div class="toast ${S.toast?"on":""}">${S.toast}</div></div>`;
+}
+let D={proj:"tab",swipe:"yes",line2:"next",open:"inbox"};
+const DEC=[
+ {k:"proj",t:"1 · Where Projects lives",o:[["tab","5th tab","Inbox · Later · Recent · Pinned · Projects. One row of tabs, a bit tight on narrow sidebars."],["toggle","Header toggle 🗀","Four tabs; the folder icon swaps the list to project groups and back. Try it above."]]},
+ {k:"line2",t:"2 · Row second line once a catch-up exists",o:[["next","NEXT line","After ✦ Catch up, the row shows the violet NEXT line; it falls back to the last reply when the chat moves on."],["reply","Always last reply","Catch-up only in the chat card and the Inbox popup."]]},
+ {k:"swipe",t:"3 · Phone swipes (Lisa)",o:[["yes","Swipe","Left = Mark read, right = Later; both undoable. Long-press menu stays."],["no","Long-press only","As today."]]},
+ {k:"open",t:"4 · Tab on start",o:[["inbox","Always Inbox",""],["last","Last tab used","Per device."]]},
+];
+function decisions(){
+  return `<div class="sechead"><span class="tag">OPEN POINTS</span><h2>Small decisions left</h2></div><p class="why">Click to pick; the mockup above follows where it can.</p>`+
+  DEC.map(d=>`<div style="margin:14px 0 4px;font-weight:600">${d.t}</div><div class="opts">${d.o.map(([id,l,n])=>`<div class="opt ${D[d.k]===id?"sel":""}" data-dk="${d.k}" data-did="${id}" style="width:300px"><div class="lbl">${l}<span class="pick">${id}</span></div>${d.k==="swipe"&&id==="yes"?swipeDemo():""}<div class="note">${n}</div></div>`).join("")}</div>`).join("");
+}
+function swipeDemo(){const c=C[2];return `<div class="swipe"><div class="under" style="background:#1d2a44;color:var(--blue)"><span></span><span>✓ Mark read</span></div><div class="over">${row(c)}</div></div>`;}
+function render(){
+  document.getElementById("app").innerHTML=side()+main();
+  document.getElementById("decisions").innerHTML=decisions();
+  document.getElementById("pickout").textContent=Object.entries(D).map(([k,v])=>`${k}=${v}`).join(" ");
+}
+function say(t){S.toast=t;render();clearTimeout(say.t);say.t=setTimeout(()=>{S.toast="";render();},1400);}
+document.addEventListener("click",e=>{
+  const el=e.target.closest("[data-tab],[data-open],[data-pop],[data-act],[data-hidden],[data-cuclose],[data-dk]");if(!el)return;
+  const d=el.dataset;
+  if(d.tab){S.tab=d.tab;return render();}
+  if(d.open){S.cur=+d.open;S.pop=false;const c=C.find(x=>x.id===S.cur);if(c.st==="unread")c.st="idle";return render();}
+  if("pop" in d){S.pop=!S.pop;return render();}
+  if("hidden" in d){S.hiddenOpen=!S.hiddenOpen;return render();}
+  if("cuclose" in d){delete S.cu[S.cur];return render();}
+  if(d.dk){D[d.dk]=d.did;if(d.dk==="proj"&&S.tab==="projects"&&d.did==="toggle")S.tab="projects";return render();}
+  const [a,id]=d.act.split(":"),c=C.find(x=>x.id===+id);
+  if(a==="allow"||a==="deny"){c.st="run";c.reply=a==="allow"?"Running dotnet test…":"Okay, I won't run it. What should I do instead?";return say(a==="allow"?"Allowed":"Denied");}
+  if(a==="retry"){c.st="run";c.reply="Retrying…";return say("Retrying");}
+  if(a==="read"){c.st="idle";return say("Marked read · Undo");}
+  if(a==="allread"){C.forEach(x=>{if(x.st==="unread")x.st="idle"});return say("Marked read · Undo");}
+  if(a==="later"){c.later=!c.later;return say(c.later?"Moved to Later":"Back from Later");}
+  if(a==="cu"){S.cu[c.id]="writing";render();setTimeout(()=>{S.cu[c.id]="done";render();},2200);}
+});
+document.getElementById("copy").onclick=()=>navigator.clipboard.writeText(document.getElementById("pickout").textContent);
+render();
+</script></body></html>

@@ -118,9 +118,9 @@ describe("stored preferences", () => {
     const parsed = parseStoredPrefs(old);
     expect(parsed?.maxUnread).toBe(8);
     expect(parsed?.groupByHost).toBe(false);
-    // Missing row items are added, switched off.
-    expect(parsed?.layout.map((token) => token.id)).toEqual(["title", "host", "led", "project", "workspace", "branch", "agent", "age"]);
-    expect(parsed?.layout.filter((token) => token.enabled).map((token) => token.id)).toEqual(["title"]);
+    // Missing row items are added switched off, except the reply, which shows on its own new last line.
+    expect(parsed?.layout.map((token) => token.id)).toEqual(["title", "host", "led", "project", "workspace", "branch", "agent", "age", "reply"]);
+    expect(parsed?.layout.filter((token) => token.enabled).map((token) => token.id)).toEqual(["title", "reply"]);
   });
 
   it("rejects missing, broken and invalid values", () => {
@@ -162,7 +162,7 @@ describe("settings written by a newer version", () => {
 describe("pill order", () => {
   it("keeps a stored order, drops pills this version does not know and adds the ones it lacks", () => {
     const parsed = prefsSettings.schema.parse({ pillOrder: ["host", "future", "inbox"] });
-    expect(pillsInOrder(parsed.pillOrder)).toEqual(["host", "inbox", "later"]);
+    expect(pillsInOrder(parsed.pillOrder)).toEqual(["host", "inbox", "later", "catchup"]);
   });
 });
 

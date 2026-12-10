@@ -16,40 +16,38 @@ The settings screen, where every row item can be shown, reordered, split over li
 
 ## What it does
 
-- Two views in the sidebar, switched in its first row. **Projects** (the default on wide screens): a
-  Needs you strip, a Pinned section, then host → project → workspace → chat, with the branch, checkout
-  or worktree and line changes per workspace and the newest 3 chats per workspace. **Triage** (the default
-  on phones): the sections below. The choice, the **Last N days** filter above the tree (hide workspaces with nothing
-  newer than the Inactive window setting, 14 days by default) and folds are kept per device.
-- Back and forward arrows in the sidebar row go through the chats you had open, like a browser's history.
-- Pin a project, a workspace or a chat. The Pinned section shows each pinned item with its parents and
-  everything below it; pinned items also stay in place. Pins are synced to every device.
-- Drag a project by its folder icon, or a workspace by its grip, to reorder the Projects view (long press
-  first on touch screens); the order is synced to every device.
-  Icons above the tree and in the Pinned heading fold everything, open everything, or open only what is active.
-  What the tree shows per workspace and chat (branch, also main/master, checkout or worktree, line
-  changes, host tag, age, agent) is a setting.
+- Tabs above the list: **All** (every section in one scroll), **Needs you**, **Running**, **Inactive** and
+  **Pinned**, each with its count. The tab is kept per device. The folder button in the first row groups the
+  chats by project instead: a heading per project with its colour, folder icon, chat count, the chats that
+  need you and **+** for a new workspace; hold or right-click a heading for its icon and colour.
+- The header counts what needs you by kind: asks you, failed, unread; then running chats and unsent drafts.
+- Back and forward arrows in the sidebar row go through the chats you had open, most recently used first.
 - Text follows the interface font size set in Paseo (Settings, Appearance) on web and desktop.
-- The search button filters the view in place: a matching project keeps everything in it, a matching
-  workspace all its chats, a matching chat itself. The Hosts dropdown switches hosts on or off and
-  grouping by host (in Projects, off shows a host tag on each project).
+- The search button searches every chat and terminal, whatever the tab. The Hosts dropdown switches hosts
+  on or off and grouping by host.
 - One row per chat, from every connected host. Default row: host tag, status light, project,
-  workspace and tab name on the first line; git branch and agent on the second.
+  workspace and tab name on the first line; git branch and agent on the second; the start of the agent's
+  last reply on the third (stored by the chat's host when a turn ends, no tokens).
+- **Catch up pill**: a small model you pick per host (Settings, Catch-up) reads the chat's last turns and
+  writes where it stands and what comes next, in two short lines. They show above the chat's footer bar,
+  in the Inbox popup, and as the row's "Next" line until the chat moves on. Costs a few tokens per press.
 - Ordered by what needs you: unread chats oldest first, then running chats oldest first, then the most
   recently used inactive chats. Each group has its own limit, and `+N` chips show what is hidden. Section order and the sort direction in each are settings.
 - Pinned chats stay at the top in their own section, whatever their state.
 - A chevron on the Pinned, Running and Inactive headings, and on each host heading when grouped by host, folds that group away until you unfold it or restart the app.
 - The chat open on screen is highlighted in every list. Plugins are not told which chat is open, so this works while the Inbox or Later pill is shown in its composer.
-- A ⋮ menu on every project, workspace and chat (right-click or long press open it too): open, new workspace, rename, pin, mark read or unread,
+- A ⋮ menu on every chat (right-click or long press open it too): open, new workspace, rename, pin, mark read or unread,
   reload a chat's session, copy path, branch, name or title, archive. Renames are saved on the item's host,
   so that host needs a current Recent Chats. Opening workspaces and starting a new workspace need the
   Paseo 0.16 sidebar view.
 - Opening a waiting chat leaves it in Needs you with a grey light until another chat is open or its state changes, so the list does not jump under the pointer.
 - Status symbols in Paseo's own colours: Paseo's turning blue ring while a chat runs, a pulsing amber "?" while it asks you (a question or permission request, also while it runs), a green tick when done and unseen (bold while the agent is in memory, thin once Paseo has released it), a red warning triangle when failed (filled, or outlined once released); inactive chats show how they last ended, in grey.
-- **Inbox pill** in every chat's composer with live counts and the same list as a popup.
+- **Inbox pill** in every chat's composer with live counts and the same list as a popup. A chat that asks
+  you can be answered right there (Allow, Deny, or the question's options); a failed chat shows its error.
 - **Later pill** marks the chat you are in as unread and opens the next one.
 - Check button on unread rows marks read without opening; clock button on inactive rows marks unread;
-  pin button on every row.
+  pin button on every row. On phones a swipe left or right does what the settings say (mark read, Later,
+  pin, hide or nothing).
 - Fuzzy search over title, project, workspace, branch, agent and host.
 - Full list screen, a cog that opens the settings, and a Command Center item.
 - Settings: choose, reorder, split over any number of lines and set the length of every row item, with a

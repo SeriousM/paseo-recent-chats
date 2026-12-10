@@ -24,6 +24,7 @@ import { currentHiddenHosts } from "./host-filter";
 import { currentOpenChat, reportOpenChat } from "./open-chat";
 import { appActive, hideStrayPopup, isAwayFromChats, jumpPrompt, onAltKey, onAltShiftHeld, onBackForward, onListKeys, pressComposerPill, watchShown } from "./web";
 import { isLater } from "./overlay";
+import { isCatchingUp, onCatchUpRuns, startCatchUp } from "./catch-up";
 import { browsedChat, endBrowsing } from "./browse";
 import { currentLinger } from "./linger";
 import { numberedChats, setNumbersShown } from "./numbered";
@@ -112,6 +113,10 @@ function LaterIcon(props: PluginButtonIconProps) {
 }
 
 /** The chat's host (the host whose copy registered the pill) in the colour set for it in Paseo. */
+function CatchUpIcon(props: PluginButtonIconProps) {
+  return <Icon name="Sparkles" size={props.size} color={props.color} />;
+}
+
 function HostIcon(props: PluginButtonIconProps) {
   const { snapshot } = useRecents();
   const tint = hostColors(snapshot.hostColors[props.host.id], isDark(props.theme.colors.surface0));
@@ -286,6 +291,7 @@ function createInboxContent(client: PluginClientContext) {
           onSetPinned={store.setPinned}
           onRename={store.renameChat}
           footer="first"
+          cards
           showSettingsButton
           selectedKey={selected}
           rename={rename}
@@ -308,9 +314,9 @@ export function registerPills(client: PluginClientContext): () => void {
   const InboxContent = createInboxContent(client);
   // Per chat: its workspace and its pills. Paseo shows a chat's pills in the order they were added, so they
   // are added in the order chosen in the settings, and added again when that order changes.
-  const registered = new Map<string, { workspaceId: string; pills: Map<PillId, PluginButtonRegistration>; laterLabel: string }>();
+  const registered = new Map<string, { workspaceId: string; pills: Map<PillId, PluginButtonRegistration>; laterLabel: string; catchUpLabel: string }>();
   let lastLabel = "Inbox";
-  let lastVisible: Record<PillId, boolean> = { inbox: true, later: true, host: false };
+  let lastVisible: Record<PillId, boolean> = { inbox: true, later: true, host: false, catchup: false };
   let lastOrder: PillId[] = [...PILL_IDS];
   // This copy's host: every chat that gets these pills runs on it. Its label names the host pill.
   let selfId: string | null = null;
@@ -324,6 +330,11 @@ export function registerPills(client: PluginClientContext): () => void {
     })
     .catch(() => {});
   let release: (() => Promise<void>) | null = null;
+
+  /** The Catch up pill's text: what it does, or that it is being written. */
+  function catchUpLabel(agentId: string): string {
+    return isCatchingUp(chatKey(selfId ?? pillHostId ?? "", agentId)) ? "Catching up\u2026" : "Catch up";
+  }
 
   /** The Later pill's text for a chat of this host: its state, "Read", or "Unread" while it is kept unread. */
   function laterLabel(agentId: string): string {
@@ -512,6 +523,14 @@ export function registerPills(client: PluginClientContext): () => void {
           visible: lastVisible.later,
           behavior: { kind: "action", onPress: () => toggleLater(chatKey(selfId ?? pillHostId ?? "", agentId)) },
         };
+      case "catchup":
+        return {
+          title: "Catch up: a small model writes where this chat stands and what comes next (shown above the chat's footer)",
+          icon: CatchUpIcon,
+          label: catchUpLabel(agentId),
+          visible: lastVisible.catchup,
+          behavior: { kind: "action", onPress: () => startCatchUp(chatKey(selfId ?? pillHostId ?? "", agentId)) },
+        };
       case "host":
         return {
           title: "The host this chat runs on. Press (or Alt+\u2191) to jump to your previous message in this chat",
@@ -526,7 +545,7 @@ export function registerPills(client: PluginClientContext): () => void {
   function addPills(agentId: string, workspaceId: string) {
     const pills = new Map<PillId, PluginButtonRegistration>();
     for (const pill of lastOrder) pills.set(pill, client.addComposerPill({ id: pill, workspaceId, agentId, button: button(pill, agentId) }));
-    registered.set(agentId, { workspaceId, pills, laterLabel: laterLabel(agentId) });
+    registered.set(agentId, { workspaceId, pills, laterLabel: laterLabel(agentId), catchUpLabel: catchUpLabel(agentId) });
   }
 
   function register(agent: { id: string; workspaceId?: string | null }) {
@@ -545,7 +564,12 @@ export function registerPills(client: PluginClientContext): () => void {
   function refresh() {
     const snapshot = store.getSnapshot();
     const label = inboxLabel(buildTriage(snapshot.chats, snapshot.overlay, limitsOf(snapshot.prefs), Date.now()));
-    const visible = { inbox: snapshot.prefs.showInboxPill, later: snapshot.prefs.showLaterPill, host: snapshot.prefs.showHostPill };
+    const visible = {
+      inbox: snapshot.prefs.showInboxPill,
+      later: snapshot.prefs.showLaterPill,
+      host: snapshot.prefs.showHostPill,
+      catchup: snapshot.prefs.showCatchUpPill && selfId !== null && Boolean(snapshot.prefs.catchUpModels[selfId]),
+    };
     const order = pillsInOrder(snapshot.prefs.pillOrder);
     const host = hostLabel();
     const reorder = order.join() !== lastOrder.join();
@@ -567,6 +591,12 @@ export function registerPills(client: PluginClientContext): () => void {
         entry.pills.get("inbox")?.update({ label, visible: visible.inbox });
         entry.pills.get("later")?.update({ visible: visible.later });
         entry.pills.get("host")?.update({ label: host, visible: visible.host });
+        entry.pills.get("catchup")?.update({ visible: visible.catchup });
+      }
+      const catching = catchUpLabel(agentId);
+      if (catching !== entry.catchUpLabel) {
+        entry.catchUpLabel = catching;
+        entry.pills.get("catchup")?.update({ label: catching });
       }
       // Each chat's Later pill says whether that chat is marked Later.
       const later = laterLabel(agentId);
@@ -577,6 +607,7 @@ export function registerPills(client: PluginClientContext): () => void {
     }
   }
   const unsubscribe = store.subscribe(refresh);
+  const stopCatchUps = onCatchUpRuns(refresh);
 
   const directory = { filter: { includeArchived: false }, sort: [{ key: "updated_at" as const, direction: "desc" as const }] };
 
@@ -631,6 +662,7 @@ export function registerPills(client: PluginClientContext): () => void {
     lifetime.abort();
     pillHostId = null;
     unsubscribe();
+    stopCatchUps();
     stopShortcuts();
     stopBackForward();
     for (const stop of stopAltDigits) stop();

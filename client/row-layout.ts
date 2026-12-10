@@ -1,7 +1,7 @@
 // Pure operations on the row layout: normalising stored values, editing, and resolving what a row shows.
 // A layout is an array of tokens. Each token has a line; lines are numbered 1..n without gaps and
 // the array is ordered by line, then by position within the line.
-import { DEFAULT_LAYOUT, MAX_LINES, MAX_TOKEN_CHARS, type RowToken, type RowTokenId } from "../shared/layout";
+import { DEFAULT_LAYOUT, MAX_LINES, MAX_TOKEN_CHARS, SHOWN_WHEN_NEW, type RowToken, type RowTokenId } from "../shared/layout";
 import { agentLabel, chatTitle, ellipsize, formatAge } from "./format";
 import type { TriageRow } from "./triage";
 
@@ -42,8 +42,10 @@ export function normalizeLayout(input: readonly RowToken[]): RowToken[] {
     seen.add(token.id);
     tokens.push({ ...token, maxChars: clampChars(token.maxChars), mono: tokenMono(token) });
   }
+  const last = Math.max(0, ...tokens.map((token) => token.line));
   for (const fallback of DEFAULT_LAYOUT) {
-    if (!seen.has(fallback.id)) tokens.push({ ...fallback, enabled: false });
+    if (seen.has(fallback.id)) continue;
+    tokens.push(SHOWN_WHEN_NEW.includes(fallback.id) ? { ...fallback, line: last + 1 } : { ...fallback, enabled: false });
   }
   return fromLines(linesOf(tokens));
 }
@@ -183,9 +185,22 @@ export function tokenValue(row: TriageRow, id: RowTokenId): string {
       return row.agentName || agentLabel(null, row.provider);
     case "age":
       return formatAge(Date.now() - row.sortAt);
+    case "reply": {
+      const next = shownNext(row);
+      return next ?? row.reply?.text ?? "";
+    }
     default:
       return "";
   }
+}
+
+/**
+ * The catch-up's next step while it is newer than the last reply: once the chat moves on, the reply shows again.
+ * Null when there is none to show.
+ */
+export function shownNext(row: TriageRow): string | null {
+  const { catchUp, reply } = row;
+  return catchUp && catchUp.at >= (reply?.at ?? 0) ? catchUp.next : null;
 }
 
 /** What a row shows for a token: the value cut to `maxChars` (0 = unlimited). */

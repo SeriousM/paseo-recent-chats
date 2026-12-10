@@ -11,17 +11,144 @@ import { useSearchRequest } from "./reveal";
 import { useDraftCount } from "./drafts";
 import { useFontScale } from "./font-scale";
 import { scoreRow } from "./fuzzy";
-import { ProjectsView, ViewModeBar } from "./projects-view";
 import { openPluginSettings } from "./runtime";
 import { SearchBox } from "./search-box";
 import type { TriageRow } from "./triage";
 import { CardLayer, HostFilter, ledColor, TriageList, type TriageListProps } from "./triage-list";
 import { isEntryGone, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
-import { resolvedView, updateViewMode, useViewMode } from "./view-mode";
+import { TABS, updateViewMode, useViewMode, type Tab } from "./view-mode";
+import { useRevealRequest } from "./reveal";
 import { attachWheelScroll, excludeFromWindowDrag, isAwayFromChats, openPaseoProjectPicker } from "./web";
 import { useTouchInput } from "./input";
 import { TerminalSearchList } from "./terminal-rows";
 import { TerminalFeed } from "./terminals";
+
+const TAB_LABELS: Record<Tab, string> = { all: "All", unread: "Needs you", running: "Running", inactive: "Inactive", pinned: "Pinned" };
+
+/** The Triage tab a row is listed under (besides All): Hidden chats go with Inactive. */
+const tabOf = (row: TriageRow): Exclude<Tab, "all"> => (row.parked ? "inactive" : row.pinned ? "pinned" : row.bucket);
+
+/** The view switch (chats or projects), hosts, search, new project and settings, then `extra`. */
+function ViewModeBar({
+  theme,
+  compact,
+  showHosts,
+  hostsOpen,
+  onHosts,
+  searchOpen,
+  onSearch,
+  onAddProject,
+  extra,
+}: {
+  theme: PluginTheme;
+  /** Touch-sized targets. */
+  compact: boolean;
+  /** Two or more hosts are connected. */
+  showHosts: boolean;
+  hostsOpen: boolean;
+  onHosts(): void;
+  searchOpen: boolean;
+  onSearch(): void;
+  /** Opens Paseo's Open project picker. */
+  onAddProject?: () => void;
+  /** Placed at the end of the row (the sidebar view's back, forward, counts and cog). */
+  extra?: React.ReactNode;
+}) {
+  const mode = useViewMode();
+  const size = compact ? 36 : 26;
+  const toggle = (on: boolean) => ({
+    minHeight: size,
+    minWidth: size,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    flexDirection: "row" as const,
+    gap: 4,
+    paddingHorizontal: 6,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: on ? theme.colors.border : "transparent",
+    backgroundColor: on ? theme.colors.surface2 : "transparent",
+  });
+  const tone = (on: boolean) => (on ? theme.colors.foreground : theme.colors.foregroundMuted);
+  const projects = mode.view === "projects";
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4 }}>
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel="Group the chats by project"
+        accessibilityState={{ checked: projects }}
+        onPress={() => updateViewMode({ view: projects ? "triage" : "projects" })}
+        style={toggle(projects)}
+      >
+        <Icon name="FolderTree" size={14} color={projects ? theme.colors.accent : tone(false)} />
+      </Pressable>
+      {showHosts ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Hosts: which hosts are listed, and grouping by host"
+          accessibilityState={{ expanded: hostsOpen }}
+          onPress={onHosts}
+          style={toggle(hostsOpen)}
+        >
+          <Icon name="Server" size={13} color={tone(hostsOpen)} />
+          <Icon name={hostsOpen ? "ChevronUp" : "ChevronDown"} size={11} color={tone(hostsOpen)} />
+        </Pressable>
+      ) : null}
+      <View style={{ flex: 1 }} />
+      {onAddProject ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Open or create a project" onPress={onAddProject} style={toggle(false)}>
+          <Icon name="FolderPlus" size={13} color={tone(false)} />
+        </Pressable>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={searchOpen ? "Close search" : "Search"}
+        accessibilityState={{ expanded: searchOpen }}
+        onPress={onSearch}
+        style={toggle(searchOpen)}
+      >
+        <Icon name="Search" size={13} color={tone(searchOpen)} />
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Recent Chats settings" onPress={openPluginSettings} style={toggle(false)}>
+        <Icon name="Settings" size={13} color={tone(false)} />
+      </Pressable>
+      {extra}
+    </View>
+  );
+}
+
+/** One section at a time, or All; each with its count. The tab shown is kept on the device. */
+function TabBar({ theme, compact, rows, tab }: { theme: PluginTheme; compact: boolean; rows: readonly TriageRow[]; tab: Tab }) {
+  const fs = useFontScale();
+  const counts = { all: rows.length, unread: 0, running: 0, inactive: 0, pinned: 0 };
+  for (const row of rows) counts[tabOf(row)] += 1;
+  const c = theme.colors;
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: "row", marginHorizontal: 8, marginBottom: 6, padding: 3, borderRadius: 9, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}
+    >
+      {TABS.map((id) => {
+        const on = id === tab;
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${TAB_LABELS[id]}, ${counts[id]}`}
+            onPress={() => updateViewMode({ tab: id })}
+            style={{ flex: 1, alignItems: "center", paddingVertical: compact ? 7 : 4, borderRadius: 6, backgroundColor: on ? c.surface2 : "transparent" }}
+          >
+            <Text numberOfLines={1} style={{ fontSize: fs(11.5), fontWeight: on ? "600" : "400", color: on ? c.foreground : c.foregroundMuted }}>
+              {TAB_LABELS[id]}
+              <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` ${counts[id]}`}</Text>
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 // The search box stays open (or closed) until the search button is pressed again, also across remounts.
 let searchOpen = false;
@@ -80,14 +207,28 @@ export function HeaderControls({
   children?: React.ReactNode;
 }) {
   const { result } = useRecents();
-  const { unread, running } = result.counts;
+  const { running } = result.counts;
   const drafts = useDraftCount();
   const fs = useFontScale();
+  // Needs you split by why: asks you, failed, finished unseen; each with its own mark, readable without colour.
+  const waiting = { permission: 0, error: 0, finished: 0 };
+  for (const row of result.all) if (row.bucket === "unread" && row.led in waiting) waiting[row.led as keyof typeof waiting] += 1;
+  const count = (led: keyof typeof waiting, icon: "CircleHelp" | "TriangleAlert" | null, what: string) =>
+    waiting[led] > 0 ? (
+      <View key={led} accessible accessibilityLabel={`${waiting[led]} ${what}`} style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+        {icon ? (
+          <Icon name={icon} size={fs(12)} color={ledColor(theme, led)} />
+        ) : (
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: ledColor(theme, led) }} />
+        )}
+        <Text style={{ color: ledColor(theme, led), fontWeight: "600", fontSize: fs(12) }}>{waiting[led]}</Text>
+      </View>
+    ) : null;
   return (
-    <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-      {unread > 0 ? (
-        <Text style={{ color: ledColor(theme, result.worstUnread ?? "finished"), fontWeight: "600", fontSize: fs(12) }}>{unread}</Text>
-      ) : null}
+    <View style={{ flexDirection: "row", gap: 7, alignItems: "center" }}>
+      {count("permission", "CircleHelp", "ask you")}
+      {count("error", "TriangleAlert", "failed")}
+      {count("finished", null, "unread")}
       {running > 0 ? <Text style={{ color: ledColor(theme, "running"), fontWeight: "600", fontSize: fs(12) }}>{running}</Text> : null}
       {drafts > 0 ? (
         <Text accessibilityLabel={`${drafts} unsent draft${drafts === 1 ? "" : "s"}`} style={{ color: theme.colors.statusWarning, fontWeight: "600", fontSize: fs(12) }}>
@@ -140,14 +281,15 @@ export function RecentPanel({
   }, [searchRequest]);
   const [hostsOpen, setHostsOpen] = useState(false);
   const viewMode = useViewMode();
-  const projects = resolvedView(viewMode, compact) === "projects";
-  // Project and workspace pins made while pins were kept on this device: moved to the synced settings once.
+  const projects = viewMode.view === "projects";
+  const tab = viewMode.tab;
+  // Alt+J on a chat that another tab lists: that tab opens.
+  const reveal = useRevealRequest();
   useEffect(() => {
-    if (!viewMode.legacyPins.length) return;
-    const pins = snapshot.prefs.treePins;
-    store.updatePrefs({ treePins: [...pins, ...viewMode.legacyPins.filter((pin) => !pins.includes(pin))] });
-    updateViewMode({ legacyPins: [] });
-  }, [viewMode.legacyPins, snapshot.prefs.treePins, store]);
+    if (!reveal || projects || tab === "all") return;
+    const row = result.all.find((candidate) => candidate.key === reveal.key);
+    if (row && tabOf(row) !== tab) updateViewMode({ tab: tabOf(row) });
+  }, [reveal?.id]);
   // Search filters what either view shows, drawn the same way.
   const searchText = showSearch ? query : "";
   const searching = searchText.trim().length > 0;
@@ -160,10 +302,13 @@ export function RecentPanel({
     return attachWheelScroll(scroll.current, area.current);
   }, []);
   // Triage: every matching chat while searching; every chat when there is no full list to show the rest.
-  const rows = useMemo(
-    () => (searching ? result.all.filter((row) => scoreRow(searchText, row) !== null) : onShowAll ? undefined : result.all),
-    [searching, searchText, result, onShowAll],
-  );
+  // A tab other than All lists only its section.
+  const rows = useMemo(() => {
+    if (searching) return result.all.filter((row) => scoreRow(searchText, row) !== null);
+    if (projects) return result.all;
+    const base = onShowAll ? result.rows : result.all;
+    return tab === "all" ? (onShowAll ? undefined : base) : base.filter((row) => tabOf(row) === tab);
+  }, [searching, searchText, result, onShowAll, projects, tab]);
   const open = (row: TriageRow) => {
     setQuery("");
     setChosen(null);
@@ -204,6 +349,7 @@ export function RecentPanel({
     hideHostFilter: true,
     selectedKey: selected,
     onVisibleRows: setVisible,
+    byProject: projects,
     onShowAll: onShowAll ? () => onShowAll(searching ? searchText : "") : undefined,
   };
   const toggleSearch = () => {
@@ -218,7 +364,6 @@ export function RecentPanel({
       <ViewModeBar
         theme={theme}
         compact={touch}
-        narrow={compact}
         showHosts={snapshot.hosts.length >= 2}
         hostsOpen={hostsOpen}
         onHosts={() => setHostsOpen(!hostsOpen)}
@@ -245,12 +390,8 @@ export function RecentPanel({
           hosts={snapshot.hosts}
           hostColors={snapshot.hostColors}
           onToggle={store.toggleHost}
-          groupByHost={projects ? snapshot.prefs.projectsGroupByHost : snapshot.prefs.groupByHost}
-          onToggleGroupByHost={() =>
-            projects
-              ? store.updatePrefs({ projectsGroupByHost: !snapshot.prefs.projectsGroupByHost })
-              : store.updatePrefs({ groupByHost: !snapshot.prefs.groupByHost })
-          }
+          groupByHost={snapshot.prefs.groupByHost}
+          onToggleGroupByHost={() => store.updatePrefs({ groupByHost: !snapshot.prefs.groupByHost })}
         />
       ) : null}
       {showSearch ? (
@@ -260,7 +401,7 @@ export function RecentPanel({
             compact={touch}
             value={query}
             onChange={setQuery}
-            placeholder={projects ? "Filter projects, workspaces, chats" : "Filter chats"}
+            placeholder="Search chats, workspaces, terminals"
             autoFocus
             focusRequest={searchFocus}
             onListKey={listKey}
@@ -272,33 +413,13 @@ export function RecentPanel({
           />
         </View>
       ) : null}
+      {projects || searching ? null : <TabBar theme={theme} compact={touch} rows={result.all} tab={tab} />}
       <ScrollView
         ref={scroll}
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
         style={listHeight === undefined ? { flex: 1 } : { height: listHeight }}
       >
-        {projects ? (
-          <ProjectsView
-            query={searchText}
-            snapshot={snapshot}
-            rows={result.all}
-            selectedKey={selected}
-            onVisibleRows={setVisible}
-            rowShared={{
-              theme,
-              compact: touch,
-              narrow: compact,
-              fullNames: snapshot.prefs.showTooltip,
-              cardTransparency: snapshot.prefs.tooltipTransparency,
-              onOpen: open,
-              onMarkRead: store.markRead,
-              onMarkUnread: store.markUnread,
-              onSetPinned: store.setPinned,
-              onRename: store.renameChat,
-            }}
-          />
-        ) : (
           <>
             <TriageList {...listProps} footer="none" />
             {searching ? (
@@ -312,7 +433,6 @@ export function RecentPanel({
               />
             ) : null}
           </>
-        )}
       </ScrollView>
       <TerminalFeed />
       {/* Outside the scroll area, so the chips, Mark all read and All chats stay at the bottom of the list. */}

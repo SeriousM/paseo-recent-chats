@@ -1,5 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { runCli } from "./server/cli";
+import { generateCatchUp, storeLastReply } from "./server/catchup";
+import { catchUpRpc } from "./shared/catchup";
 import { installedVersion, updateIfBehind, type InstalledVersion } from "./server/auto-update";
 import { renameChat, renameWorkspace } from "./shared/rename";
 import { checkForUpdate, installedVersionRpc } from "./shared/updates";
@@ -23,6 +25,15 @@ export default function contribute(server: PluginServerContext) {
     await runCli(["workspace", "rename", workspaceId, "--", title]);
     return { title };
   });
+  server.handle(catchUpRpc, (input, { paseo }) => generateCatchUp(paseo, input));
+  // Hosts on a Paseo before lifecycle hooks skip the reply opening; the rest of the plugin works there.
+  const stopReplies =
+    typeof server.addHook === "function"
+      ? server.addHook("agent.turn.after", async ({ agent, turnId, outcome }, { paseo }) => {
+          if (outcome.kind !== "completed") return;
+          await storeLastReply(paseo, agent, turnId).catch((error: unknown) => console.error("Recent Chats: storing the last reply failed", error));
+        })
+      : () => {};
 
   let checking = false;
   const check = async (reason: string) => {
@@ -72,5 +83,6 @@ export default function contribute(server: PluginServerContext) {
     clearTimeout(first);
     clearInterval(every);
     unsubscribe();
+    stopReplies();
   };
 }
