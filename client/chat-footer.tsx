@@ -1,10 +1,9 @@
-// A bar at the bottom of each chat on phones (Paseo 0.20.3 and later): back and forward through the chats
-// you visited, with the start of the previous and next chat's title, one tap instead of the Inbox popup. It
-// also reports its chat as the open one, so visits are recorded with the pills switched off too, and keeps
-// the history on the device. Desktop has the mouse buttons and Alt+← / Alt+→ instead.
+// A bar at the bottom of each chat (Paseo 0.20.3 and later): back and forward through the chats you visited,
+// with the start of the previous and next chat's title. It also reports its chat as the open one, so visits
+// are recorded with the pills switched off too, and keeps the history on the device. Setting: showHistoryBar.
 import type { PluginChatFooterItemProps, PluginClientContext } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useEffect } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
 import { moveInHistory, step, useChatHistory } from "./chat-history";
 import { chatTitle } from "./format";
@@ -12,25 +11,32 @@ import { useFontScale } from "./font-scale";
 import { HistoryStore } from "./history-store";
 import { directOpener } from "./navigation";
 import { reportOpenChat } from "./open-chat";
+import { getStore } from "./runtime";
+import { watchShown } from "./web";
 import { currentTerminals, isTerminalKey } from "./terminals";
 import { chatKey } from "./triage";
 import { isEntryGone, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 
-function ChatFooter({ theme, layout, host, agentId, openScreen }: PluginChatFooterItemProps) {
+function ChatFooter({ theme, host, agentId, openScreen }: PluginChatFooterItemProps) {
   const key = chatKey(host.id, agentId);
+  const node = useRef<View>(null);
+  const shown = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().prefs.showHistoryBar);
+  // Desktop keeps earlier tabs mounted: a hidden footer (no size) does not count as the open chat.
   useEffect(() => {
-    if (!layout.compact) return undefined;
-    const shown = reportOpenChat(key);
-    return () => shown.remove();
-  }, [key, layout.compact]);
-  if (!layout.compact) return null;
+    const report = reportOpenChat(key);
+    const stop = watchShown(node.current, report.setVisible);
+    return () => {
+      stop();
+      report.remove();
+    };
+  }, [key]);
   const open = directOpener();
   const target: OpenTarget = open ? { navigation: { openAgent: open } } : { openScreen };
   return (
-    <>
+    <View ref={node} style={shown ? null : { height: 0, overflow: "hidden" }}>
       <HistoryStore />
-      <HistoryBar theme={theme} target={target} />
-    </>
+      {shown ? <HistoryBar theme={theme} target={target} /> : null}
+    </View>
   );
 }
 
