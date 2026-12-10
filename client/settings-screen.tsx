@@ -14,10 +14,10 @@ import { sameLayout } from "./row-layout";
 import { useRecents } from "./use-recents";
 import { updateViewMode, useViewMode } from "./view-mode";
 import { ChatPreview } from "./chat-preview";
+import { CatchUpModelPicker } from "./model-picker";
 import { PREVIEW_ROWS } from "./preview-data";
 import { ListTabs, tabOf } from "./recent-panel";
-import type { RecentsStore, UpdateCheck } from "./store";
-import { getStore } from "./runtime";
+import type { UpdateCheck } from "./store";
 import { copyText } from "./row-menu";
 import { PHONE_ROW_ONLY } from "./sidebar-item";
 import { clipboardWriter, readUserAgent } from "./web";
@@ -106,38 +106,6 @@ const SWIPE_OPTIONS = [
   { label: "Pin or unpin", value: "pin" },
   { label: "Hide or show", value: "hide" },
 ] as const;
-
-/** The catch-up model of one host: the models its providers offer, loaded when shown. */
-function CatchUpModel({ hostId, label, value }: { hostId: string; label: string; value: string | null }) {
-  const [providers, setProviders] = useState<Awaited<ReturnType<RecentsStore["listModels"]>> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    getStore()
-      .listModels(hostId)
-      .then(
-        (list) => live && setProviders(list),
-        (reason: unknown) => live && setError(reason instanceof Error ? reason.message : String(reason)),
-      );
-    return () => {
-      live = false;
-    };
-  }, [hostId]);
-  const options = [
-    { label: "None (Catch up is off on this host)", value: "" },
-    ...(providers ?? []).flatMap((provider) => provider.models.map((model) => ({ label: `${provider.label} \u00B7 ${model.label}`, value: model.id }))),
-  ];
-  if (value && !options.some((option) => option.value === value)) options.push({ label: value, value });
-  return (
-    <SettingsSelect
-      label={label}
-      hint={error ? `Could not list the models: ${error}` : providers === null ? "Loading the models\u2026" : "A small, fast model is enough."}
-      value={value ?? ""}
-      options={options}
-      onValueChange={(next) => getStore().setCatchUpModel(hostId, next || null)}
-    />
-  );
-}
 
 /**
  * Settings in four tabs: the chat list, inside a chat (pills, catch-up, footer bar), the sidebar and hosts, and
@@ -430,7 +398,9 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
           {hosts.length === 0 ? (
             <Text style={[muted, { padding: 12 }]}>No host is connected.</Text>
           ) : (
-            hosts.map((host) => <CatchUpModel key={host.id} hostId={host.id} label={host.label} value={prefs.catchUpModels[host.id] ?? null} />)
+            hosts.map((host) => (
+              <CatchUpModelPicker key={host.id} theme={theme} compact={compact} hostId={host.id} label={host.label} value={prefs.catchUpModels[host.id] ?? null} />
+            ))
           )}
         </SettingsCard>
       </SettingsSection>
