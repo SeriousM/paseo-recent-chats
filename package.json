@@ -18,7 +18,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.20.1",
+    "@getpaseo/plugin": "0.20.3",
     "@tanstack/react-query": "^5.90.11",
     "@types/node": "^24.13.3",
     "@types/react": "~19.2.0",

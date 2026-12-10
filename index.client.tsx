@@ -1,6 +1,7 @@
 import { getPaseoClient, type PluginClientContext } from "@getpaseo/plugin/client";
 import { GoScreen } from "./client/go-screen";
 import { registerPills } from "./client/pills";
+import { registerChatFooter } from "./client/chat-footer";
 import { RecentScreen } from "./client/recent-screen";
 import { getStore, SETTINGS_SCREEN_ID, setProjectOpener, setSettingsOpener, setStore, setTerminalCreator, setTerminalOpener } from "./client/runtime";
 import { SettingsScreen } from "./client/settings-screen";
@@ -55,6 +56,8 @@ export default function contribute(client: PluginClientContext) {
       onSelect: ({ openScreen }) => openScreen({ screenId: RECENT_SCREEN_ID }),
     }),
     registerPills(client),
+    // Phones: back and forward under each chat.
+    registerChatFooter(client),
     attachPromptJumpKeys(),
     // A terminal tab that becomes the selected one is a visit, for back and forward (desktop and web).
     watchSelectedTerminals((id) => {
