@@ -143,6 +143,20 @@ export type Prefs = z.output<typeof prefsSettings.schema>;
  * "<serverId>:<agentId>". Written by the client store, never by the user.
  * `unreadAt` is set by "Later"; `dismissedAt` by opening or "mark read".
  */
+/**
+ * The back and forward history, kept on this device (the app stores device settings itself, also on phones),
+ * so it survives an app restart. Written by the chat footer and the sidebar; see history-store.tsx.
+ */
+export const historySettings = defineSettings({
+  id: "history",
+  scope: "device",
+  version: 1,
+  schema: z.object({
+    entries: z.array(z.string()).default([]),
+    index: z.number().default(-1),
+  }),
+});
+
 export const overlaySettings = defineSettings({
   id: "overlay",
   scope: "host",
