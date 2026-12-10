@@ -30,6 +30,7 @@ export const PREVIEW_ROWS: readonly TriageRow[] = [
     pinned: false,
     led: "permission",
     sortAt: now - 4 * MIN,
+    reply: { text: "The total was rounded per line instead of once at the end. May I run the full checkout test suite?", at: now - 4 * MIN },
   },
   {
     ...base,
@@ -47,6 +48,7 @@ export const PREVIEW_ROWS: readonly TriageRow[] = [
     pinned: false,
     led: "running",
     sortAt: now - 12 * MIN,
+    reply: { text: "Dates now follow the invoice's locale; next I add a column for the tax rate.", at: now - 15 * MIN },
   },
   {
     ...base,
@@ -65,5 +67,7 @@ export const PREVIEW_ROWS: readonly TriageRow[] = [
     led: "idle",
     released: true,
     sortAt: now - 3 * 24 * 60 * MIN,
+    reply: { text: "Fixed 14 typos in the contributing guide.", at: now - 3 * 24 * 60 * MIN },
+    catchUp: { left: "Typos in the guide are fixed and pushed.", next: "Review the README links", at: now - 3 * 24 * 60 * MIN + MIN },
   },
 ];
