@@ -19,6 +19,7 @@ export function ProjectHeading({
   showHost,
   folded,
   onToggle,
+  preview = false,
 }: {
   theme: PluginTheme;
   compact: boolean;
@@ -29,6 +30,8 @@ export function ProjectHeading({
   showHost: boolean;
   folded: boolean;
   onToggle(): void;
+  /** In the settings preview: the heading does nothing when pressed or held. */
+  preview?: boolean;
 }) {
   const fs = useFontScale();
   const nav = usePaseoNavigation();
@@ -39,7 +42,9 @@ export function ProjectHeading({
   const look = draft ?? saved;
   const tint = treeColor(look, theme);
   const node = useRef<View>(null);
-  useContextMenu(node, () => setDraft(saved ?? {}));
+  useContextMenu(node, () => {
+    if (!preview) setDraft(saved ?? {});
+  });
   const c = theme.colors;
   const size = compact ? 32 : 22;
   return (
@@ -51,7 +56,7 @@ export function ProjectHeading({
         accessibilityState={{ expanded: !folded }}
         accessibilityHint="Long press for its icon and colour"
         onPress={onToggle}
-        onLongPress={() => setDraft(saved ?? {})}
+        onLongPress={preview ? undefined : () => setDraft(saved ?? {})}
         style={({ pressed }) => ({
           flexDirection: "row",
           alignItems: "center",

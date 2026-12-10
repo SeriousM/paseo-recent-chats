@@ -26,7 +26,7 @@ import { TerminalFeed } from "./terminals";
 const TAB_LABELS: Record<Tab, string> = { all: "All", unread: "Needs you", running: "Running", inactive: "Inactive", pinned: "Pinned" };
 
 /** The Triage tab a row is listed under (besides All): Hidden chats go with Inactive. */
-const tabOf = (row: TriageRow): Exclude<Tab, "all"> => (row.parked ? "inactive" : row.pinned ? "pinned" : row.bucket);
+export const tabOf = (row: TriageRow): Exclude<Tab, "all"> => (row.parked ? "inactive" : row.pinned ? "pinned" : row.bucket);
 
 /** The view switch (chats or projects), hosts, search, new project and settings, then `extra`. */
 function ViewModeBar({
@@ -117,8 +117,8 @@ function ViewModeBar({
   );
 }
 
-/** One section at a time, or All; each with its count. The tab shown is kept on the device. */
-function TabBar({ theme, compact, rows, tab }: { theme: PluginTheme; compact: boolean; rows: readonly TriageRow[]; tab: Tab }) {
+/** One section at a time, or All; each with its count. The tab shown is kept on the device. Also the settings preview. */
+export function ListTabs({ theme, compact, rows, tab }: { theme: PluginTheme; compact: boolean; rows: readonly TriageRow[]; tab: Tab }) {
   const fs = useFontScale();
   const counts = { all: rows.length, unread: 0, running: 0, inactive: 0, pinned: 0 };
   for (const row of rows) counts[tabOf(row)] += 1;
@@ -413,7 +413,7 @@ export function RecentPanel({
           />
         </View>
       ) : null}
-      {projects || searching ? null : <TabBar theme={theme} compact={touch} rows={result.all} tab={tab} />}
+      {projects || searching ? null : <ListTabs theme={theme} compact={touch} rows={result.all} tab={tab} />}
       <ScrollView
         ref={scroll}
         nestedScrollEnabled

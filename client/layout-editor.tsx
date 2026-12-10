@@ -20,6 +20,9 @@ import {
   setMono,
   visibleLines,
 } from "./row-layout";
+import { groupByProject } from "./by-project";
+import { ProjectHeading } from "./project-groups";
+import type { TriageRow } from "./triage";
 import { FullNamesCard, HostHeading, TriageRowView } from "./triage-list";
 
 const LABELS: Record<RowTokenId, string> = {
@@ -58,19 +61,25 @@ interface EditorProps {
   onChange(layout: RowToken[]): void;
 }
 
-/** Live preview: the real row component on sample data, so every change shows immediately. */
+/**
+ * Live preview: the real row component on sample data, so every change shows immediately. `rows` narrows the
+ * sample to a tab; `byProject` draws it under project headings, as the folder button in the list does.
+ */
 export function LayoutPreview({
   theme,
   compact,
   layout,
   groupByHost,
-}: Omit<EditorProps, "onChange"> & { groupByHost: boolean }): ReactElement {
+  byProject = false,
+  rows: only,
+}: Omit<EditorProps, "onChange"> & { groupByHost: boolean; byProject?: boolean; rows?: readonly TriageRow[] }): ReactElement {
   const lines = useMemo(() => visibleLines(layout), [layout]);
   const columns = useMemo(() => columnChars(PREVIEW_ROWS, layout), [layout]);
-  const rows = useMemo(
-    () => (groupByHost ? [...PREVIEW_ROWS].sort((a, b) => a.hostId.localeCompare(b.hostId)) : PREVIEW_ROWS),
-    [groupByHost],
-  );
+  const grouped = groupByHost && !byProject;
+  const rows = useMemo(() => {
+    const sample = only ?? PREVIEW_ROWS;
+    return grouped ? [...sample].sort((a, b) => a.hostId.localeCompare(b.hostId)) : sample;
+  }, [grouped, only]);
   const frame = useMemo(
     () => ({
       card: {
@@ -84,39 +93,61 @@ export function LayoutPreview({
     }),
     [theme],
   );
+  const rowView = (row: TriageRow, rowLines: typeof lines, showHost: boolean) => (
+    <TriageRowView
+      key={row.key}
+      row={row}
+      theme={theme}
+      compact={compact}
+      showHost={showHost}
+      hostColor={PREVIEW_HOST_COLORS[row.hostId]}
+      lines={rowLines}
+      columns={columns}
+      current={false}
+      fullNames={false}
+      onOpen={() => {}}
+      onMarkRead={() => {}}
+      onMarkUnread={() => {}}
+      onSetPinned={() => {}}
+    />
+  );
+  if (lines.length === 0) {
+    return (
+      <View style={frame.card}>
+        <Text style={frame.empty}>Every item is switched off. Switch one on to see the row.</Text>
+      </View>
+    );
+  }
+  if (byProject) {
+    // The heading names the project, so its rows leave it out, as in the list.
+    const projectLines = lines.map((line) => line.filter((token) => token.id !== "project")).filter((line) => line.length > 0);
+    return (
+      <View style={frame.card}>
+        {groupByProject(rows).map((group) => (
+          <Fragment key={group.key}>
+            <ProjectHeading theme={theme} compact={compact} group={group} projectId={undefined} showHost folded={false} onToggle={() => {}} preview />
+            {group.rows.map((row) => rowView(row, projectLines, false))}
+          </Fragment>
+        ))}
+      </View>
+    );
+  }
   return (
     <View style={frame.card}>
-      {lines.length === 0 ? (
-        <Text style={frame.empty}>Every item is switched off. Switch one on to see the row.</Text>
-      ) : (
-        rows.map((row, index) => (
-          <Fragment key={row.key}>
-            {groupByHost && rows[index - 1]?.hostId !== row.hostId ? (
-              <HostHeading
-                theme={theme}
-                label={row.hostLabel}
-                colorName={PREVIEW_HOST_COLORS[row.hostId]}
-                unread={rows.filter((other) => other.hostId === row.hostId && other.bucket === "unread").length}
-              />
-            ) : null}
-            <TriageRowView
-              row={row}
+      {rows.length === 0 ? <Text style={frame.empty}>No sample chat in this tab.</Text> : null}
+      {rows.map((row, index) => (
+        <Fragment key={row.key}>
+          {grouped && rows[index - 1]?.hostId !== row.hostId ? (
+            <HostHeading
               theme={theme}
-              compact={compact}
-              showHost={!groupByHost}
-              hostColor={PREVIEW_HOST_COLORS[row.hostId]}
-              lines={lines}
-              columns={columns}
-              current={false}
-              fullNames={false}
-              onOpen={() => {}}
-              onMarkRead={() => {}}
-              onMarkUnread={() => {}}
-              onSetPinned={() => {}}
+              label={row.hostLabel}
+              colorName={PREVIEW_HOST_COLORS[row.hostId]}
+              unread={rows.filter((other) => other.hostId === row.hostId && other.bucket === "unread").length}
             />
-          </Fragment>
-        ))
-      )}
+          ) : null}
+          {rowView(row, lines, !grouped)}
+        </Fragment>
+      ))}
     </View>
   );
 }

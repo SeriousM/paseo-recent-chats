@@ -33,7 +33,7 @@ export interface NumericSetting {
   unit?: string;
 }
 
-/** The size settings of each section, shown under it. Settings both views use are in BOTH_VIEWS. */
+/** The size settings of each section, shown under it. Settings for the whole list are in LIST_LIMITS. */
 const SIZE_SETTINGS: Record<Section, readonly NumericSetting[]> = {
   pinned: [],
   unread: [],
@@ -43,12 +43,12 @@ const SIZE_SETTINGS: Record<Section, readonly NumericSetting[]> = {
   inactive: [{ key: "maxInactive", label: "Chats shown", hint: "0 hides them.", presets: [0, 2, 3, 4, 5, 8, 10, 15] }],
 };
 
-/** Settings that change both views, shown once. */
-export const BOTH_VIEWS: readonly NumericSetting[] = [
+/** Which chats the list holds and how many Needs you shows; shown once. */
+export const LIST_LIMITS: readonly NumericSetting[] = [
   {
     key: "maxUnread",
     label: "Needs you: chats shown",
-    hint: "Triage: the rest appear as a +N chip (per host when grouped). Projects: the Needs you box shows this many, then \u201C+N more\u201D.",
+    hint: "The rest appear as a +N chip (per host when grouped by host).",
     presets: [3, 4, 5, 6, 8, 10, 15, 20],
   },
   {
@@ -61,7 +61,7 @@ export const BOTH_VIEWS: readonly NumericSetting[] = [
   {
     key: "inactiveWindowDays",
     label: "Inactive window",
-    hint: "Triage: older chats stay out of the Inactive list. Projects: the \u201CLast N days\u201D filter hides workspaces with nothing newer.",
+    hint: "Older chats stay out of the Inactive section; pinned ones always stay. Search and the project grouping still list them.",
     presets: [3, 7, 14, 30, 90],
     unit: " days",
   },

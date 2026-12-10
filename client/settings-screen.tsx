@@ -7,12 +7,15 @@ import type { RowToken } from "../shared/layout";
 import { pillsInOrder, type PillId, type Prefs } from "../shared/settings";
 import { IconButton, LayoutEditor, LayoutPreview, TooltipPreview } from "./layout-editor";
 import { DEFAULT_PREFS } from "./prefs";
-import { BOTH_VIEWS, presetOptions, SectionEditor } from "./section-editor";
+import { LIST_LIMITS, presetOptions, SectionEditor } from "./section-editor";
 import { Dimmed, ResetTabButton, Segmented, TabBar } from "./settings-tabs";
 import { Slider } from "./slider";
 import { sameLayout } from "./row-layout";
 import { useRecents } from "./use-recents";
-import { useViewMode } from "./view-mode";
+import { updateViewMode, useViewMode } from "./view-mode";
+import { ChatPreview } from "./chat-preview";
+import { PREVIEW_ROWS } from "./preview-data";
+import { ListTabs, tabOf } from "./recent-panel";
 import type { RecentsStore, UpdateCheck } from "./store";
 import { getStore } from "./runtime";
 import { copyText } from "./row-menu";
@@ -23,20 +26,21 @@ import { clipboardWriter, readUserAgent } from "./web";
 const PILL_SETTINGS: Record<PillId, { label: string; hint: string; key: "showInboxPill" | "showLaterPill" | "showHostPill" | "showCatchUpPill" }> = {
   inbox: {
     label: "Inbox pill",
-    hint: "Counts and the chat list inside every chat. Also tells the plugin which chat is open (highlight, back and forward).",
+    hint: "Counts and the chat list inside every chat; a question or permission can be answered right there. Also tells the plugin which chat is open (highlight, back and forward).",
     key: "showInboxPill",
   },
   later: { label: "Later pill", hint: "Marks the current chat unread.", key: "showLaterPill" },
-  catchup: { label: "Catch up pill", hint: "Has a small model write where the chat stands and what comes next. Only on hosts with a catch-up model (Catch-up tab).", key: "showCatchUpPill" },
+  catchup: { label: "Catch up pill", hint: "Has a small model write where the chat stands and what comes next. Only on hosts with a catch-up model (below).", key: "showCatchUpPill" },
   host: { label: "Host pill", hint: "The host the chat runs on, in the colour you gave it in Paseo. A press jumps to your previous message (desktop and web).", key: "showHostPill" },
 };
 
-type TabId = "list" | "catchup" | "sidebar" | "version";
+// Tabs by where a setting shows: the chat list, inside a chat, the sidebar and hosts, then version and help.
+type TabId = "list" | "chat" | "sidebar" | "version";
 
 const TABS: readonly { id: TabId; label: string }[] = [
   { id: "list", label: "List" },
-  { id: "catchup", label: "Catch-up" },
-  { id: "sidebar", label: "Sidebar & pills" },
+  { id: "chat", label: "Chat" },
+  { id: "sidebar", label: "Sidebar & hosts" },
   { id: "version", label: "Version & help" },
 ];
 
@@ -60,8 +64,8 @@ const RESET_KEYS: Record<Exclude<TabId, "version">, readonly (keyof Prefs)[]> = 
     "swipeLeft",
     "swipeRight",
   ],
-  catchup: ["catchUpModels"],
-  sidebar: ["sidebarHeightPhone", "sidebarHeightDesktop", "showInboxPill", "showLaterPill", "showHostPill", "pillOrder", "laterBehavior", "colorOwnMessages", "showHistoryBar"],
+  chat: ["showInboxPill", "showLaterPill", "showCatchUpPill", "showHostPill", "pillOrder", "laterBehavior", "catchUpModels", "showHistoryBar", "colorOwnMessages"],
+  sidebar: ["sidebarHeightPhone", "sidebarHeightDesktop"],
 };
 
 /** The shortcuts the plugin takes, listed under Version & help. */
@@ -84,7 +88,7 @@ const SHORTCUT_LIST: readonly (readonly [string, string, string?])[] = [
 const ShortcutKeys: ComponentType<{ action: string }> | null =
   "Shortcut" in pluginUi && typeof pluginUi.Shortcut === "function" ? (pluginUi.Shortcut as ComponentType<{ action: string }>) : null;
 
-/** Window width from which the List and Projects tabs put their preview beside the options. */
+/** Window width from which the List and Chat tabs put their preview beside the options. */
 const TWO_COLUMNS_FROM = 900;
 /** Width the preview is drawn at when it shows a phone. */
 const PHONE_PREVIEW_WIDTH = 360;
@@ -136,8 +140,9 @@ function CatchUpModel({ hostId, label, value }: { hostId: string; label: string;
 }
 
 /**
- * Settings in four tabs: the list rows, catch-up, the sidebar and composer pills, and version and help.
- * The List tab keeps a preview in view: beside the options on wide windows, above them on narrow ones.
+ * Settings in four tabs: the chat list, inside a chat (pills, catch-up, footer bar), the sidebar and hosts, and
+ * version and help. The List and Chat tabs keep a preview in view: beside the options on wide windows, above
+ * them on narrow ones.
  */
 export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
   const { store, snapshot } = useRecents();
@@ -214,7 +219,7 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
     ...(primary ? { backgroundColor: theme.colors.accent } : { borderWidth: 1, borderColor: theme.colors.border }),
     opacity: enabled ? 1 : 0.4,
   });
-  const numberSelect = (setting: (typeof BOTH_VIEWS)[number]) => (
+  const numberSelect = (setting: (typeof LIST_LIMITS)[number]) => (
     <SettingsSelect
       key={setting.key}
       label={setting.label}
@@ -238,8 +243,23 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
 
   const listOptions = (
     <>
+      <SettingsSection title="Show chats">
+        <Text style={muted}>On this device only. The folder button at the top of the list switches too.</Text>
+        <Segmented
+          theme={theme}
+          compact={compact}
+          label="Show chats"
+          options={[
+            { id: "triage", label: "In tabs" },
+            { id: "projects", label: "By project" },
+          ]}
+          value={mode.view}
+          onChange={(view) => updateViewMode({ view })}
+        />
+      </SettingsSection>
+
       <SettingsSection title="Row layout">
-        <Text style={muted}>One layout for the chat rows of both views; the preview follows every edit.</Text>
+        <Text style={muted}>One layout for every chat row. Last reply shows the start of the agent's last answer, or NEXT once Catch up has run.</Text>
         <SettingsCard>
           <LayoutEditor theme={theme} compact={compact} layout={draft} onChange={setDraft} />
         </SettingsCard>
@@ -270,48 +290,45 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
         </View>
       </SettingsSection>
 
-      <SettingsSection title="Both views">
-        <SettingsCard>{BOTH_VIEWS.map(numberSelect)}</SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title="Triage view">
+      <SettingsSection title="Tabs">
+        <Text style={muted}>
+          All lists the sections in the order below; each other tab lists one section. The tab you used last opens again.
+        </Text>
         <SettingsCard>
           <SettingsSwitch
-            label="Dim quiet rows"
-            hint="Running, read and hidden chats recede (their status symbol stays bright), so what needs you stands out. Both views."
-            value={prefs.dimQuietRows}
-            onValueChange={(next) => change({ dimQuietRows: next })}
-          />
-          <SettingsSwitch
-            label="Group rows by host"
-            hint="One heading per host. Chats are limited per host, and the host tag is left out of the rows. The preview shows it."
-            value={prefs.groupByHost}
-            onValueChange={(next) => change({ groupByHost: next })}
-          />
-          <SettingsSwitch
             label="Section headings"
-            hint="Pinned, Needs you, Running, Inactive."
+            hint="A heading over each section, with its count; press it to fold the section."
             value={prefs.groupHeadings}
             onValueChange={(next) => change({ groupHeadings: next })}
           />
-          {(["swipeLeft", "swipeRight"] as const).map((key) => (
-            <SettingsSelect
-              key={key}
-              label={key === "swipeLeft" ? "Swipe left (phone)" : "Swipe right (phone)"}
-              hint="What a swipe across a row does on a phone. The long-press menu has every action."
-              value={prefs[key]}
-              options={SWIPE_OPTIONS}
-              onValueChange={(next) => change({ [key]: next })}
-            />
-          ))}
+          <SettingsSwitch
+            label="Group rows by host"
+            hint="One heading per host, and the host tag is left out of the rows. Also in the Hosts dropdown."
+            value={prefs.groupByHost}
+            onValueChange={(next) => change({ groupByHost: next })}
+          />
         </SettingsCard>
         <SettingsCard>
           <SectionEditor theme={theme} compact={compact} prefs={prefs} onChange={change} />
         </SettingsCard>
+        <SettingsCard>{LIST_LIMITS.map(numberSelect)}</SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Full names card">
+      <SettingsSection title="By project">
+        <Text style={muted}>
+          Projects with the newest chat first; inside one, the chats that need you first. Hidden chats are left out. Press a
+          heading to fold it, hold it (right-click on desktop) to give the project an icon and colour; + starts a new workspace in it.
+        </Text>
+      </SettingsSection>
+
+      <SettingsSection title="Rows">
         <SettingsCard>
+          <SettingsSwitch
+            label="Dim quiet rows"
+            hint="Running, read and hidden chats recede (their status light stays bright), so what needs you stands out."
+            value={prefs.dimQuietRows}
+            onValueChange={(next) => change({ dimQuietRows: next })}
+          />
           <SettingsSwitch
             label="Show full names on hover"
             hint="A card with the untruncated names after the pointer rests on a row (long press on touch)."
@@ -337,88 +354,27 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      {resetButton(RESET_KEYS.list, () => setDraft([...DEFAULT_PREFS.layout]))}
-    </>
-  );
-
-  const catchUpOptions = (
-    <>
-      <SettingsSection title="Catch-up">
-        <Text style={muted}>
-          {"\u2726 Catch up under a chat has a small model read its last turns and write where the chat stands and what comes next, in two short lines. It runs on the chat's own host, so each host needs a model. It costs a few tokens per press; the start of the agent's last reply is shown for free."}
-        </Text>
+      <SettingsSection title="Swipes on a phone">
         <SettingsCard>
-          {hosts.length === 0 ? (
-            <Text style={[muted, { padding: 12 }]}>No host is connected.</Text>
-          ) : (
-            hosts.map((host) => <CatchUpModel key={host.id} hostId={host.id} label={host.label} value={prefs.catchUpModels[host.id] ?? null} />)
-          )}
-        </SettingsCard>
-      </SettingsSection>
-      {resetButton(RESET_KEYS.catchup)}
-    </>
-  );
-
-  const sidebarOptions = (
-    <>
-      <SettingsSection title="Hosts">
-        <SettingsCard>
-          {hosts.length < 2 ? (
-            <View style={{ padding: 12 }}>
-              <Text style={muted}>
-                Only one host is connected. Connect another host to choose which hosts are listed. Hosts that are not connected are not shown.
-              </Text>
-            </View>
-          ) : (
-            hosts.map((entry) => (
-              <SettingsSwitch
-                key={entry.id}
-                label={`List chats of ${entry.label}`}
-                hint="Connected. Both views; also in the Hosts dropdown."
-                value={!entry.hidden}
-                onValueChange={() => store.toggleHost(entry.id)}
-              />
-            ))
-          )}
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title="Sidebar list">
-        <SettingsCard>
-          <SettingsSwitch
-            label="Sidebar list expanded"
-            hint="Also changes when you open or close the list in the sidebar."
-            value={prefs.sidebarExpanded}
-            onValueChange={(next) => change({ sidebarExpanded: next })}
-          />
-          {PHONE_ROW_ONLY ? (
-            <Text style={[muted, { padding: 12 }]}>
-              On phones the sidebar shows only the Recent Chats row, which opens the full list: Paseo gives the rows above its own
-              list too little room. For the list in the drawer, choose Recent Chats under Paseo Settings, Sidebar, Sidebar view.
-            </Text>
-          ) : null}
-          {(PHONE_ROW_ONLY ? (["sidebarHeightDesktop"] as const) : (["sidebarHeightPhone", "sidebarHeightDesktop"] as const)).map((key) => (
-              <View key={key} style={{ padding: 12, gap: 8 }}>
-                <Text style={{ color: theme.colors.foreground, fontSize: 14 }}>
-                  {key === "sidebarHeightPhone" ? "Height on phones" : "Height on wide screens"}
-                </Text>
-                <Text style={muted}>Share of the window height the list takes, even when fewer chats would fit. The grip under the list sets it too.</Text>
-                <Slider
-                  theme={theme}
-                  compact={compact}
-                  label={key === "sidebarHeightPhone" ? "phone sidebar list height" : "wide sidebar list height"}
-                  value={prefs[key]}
-                  min={15}
-                  max={85}
-                  step={5}
-                  display={`${prefs[key]}%`}
-                  onChange={(next) => change({ [key]: next })}
-                />
-              </View>
+          {(["swipeLeft", "swipeRight"] as const).map((key) => (
+            <SettingsSelect
+              key={key}
+              label={key === "swipeLeft" ? "Swipe a row left" : "Swipe a row right"}
+              hint="A long press opens the menu with every action."
+              value={prefs[key]}
+              options={SWIPE_OPTIONS}
+              onValueChange={(next) => change({ [key]: next })}
+            />
           ))}
         </SettingsCard>
       </SettingsSection>
 
+      {resetButton(RESET_KEYS.list, () => setDraft([...DEFAULT_PREFS.layout]))}
+    </>
+  );
+
+  const chatOptions = (
+    <>
       <SettingsSection title="Composer pills">
         <SettingsCard>
           <Text style={[muted, { paddingHorizontal: 12, paddingTop: 12 }]}>
@@ -463,6 +419,24 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
               onValueChange={(next) => change({ laterBehavior: next })}
             />
           </Dimmed>
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Catch up">
+        <Text style={muted}>
+          {"\u2726 Catch up has a small model read the chat's last turns and write where it stands (LEFT) and what comes next (NEXT), in a card under the chat; NEXT also shows in the row. It runs on the chat's own host, so each host needs a model; without one the pill stays off there. A press costs a few tokens; the last reply in the rows is free."}
+        </Text>
+        <SettingsCard>
+          {hosts.length === 0 ? (
+            <Text style={[muted, { padding: 12 }]}>No host is connected.</Text>
+          ) : (
+            hosts.map((host) => <CatchUpModel key={host.id} hostId={host.id} label={host.label} value={prefs.catchUpModels[host.id] ?? null} />)
+          )}
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="In the chat">
+        <SettingsCard>
           <SettingsSwitch
             label="Back and forward bar"
             hint="A bar under each chat with the previous and next chat you visited. Paseo 0.20.3 and later."
@@ -475,6 +449,70 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
             value={prefs.colorOwnMessages}
             onValueChange={(next) => change({ colorOwnMessages: next })}
           />
+        </SettingsCard>
+      </SettingsSection>
+
+      {resetButton(RESET_KEYS.chat)}
+    </>
+  );
+
+  const sidebarOptions = (
+    <>
+      <SettingsSection title="Hosts">
+        <SettingsCard>
+          {hosts.length < 2 ? (
+            <View style={{ padding: 12 }}>
+              <Text style={muted}>
+                Only one host is connected. Connect another host to choose which hosts are listed. Hosts that are not connected are not shown.
+              </Text>
+            </View>
+          ) : (
+            hosts.map((entry) => (
+              <SettingsSwitch
+                key={entry.id}
+                label={`List chats of ${entry.label}`}
+                hint="Connected. Also in the Hosts dropdown at the top of the list."
+                value={!entry.hidden}
+                onValueChange={() => store.toggleHost(entry.id)}
+              />
+            ))
+          )}
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Sidebar list">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Sidebar list expanded"
+            hint="Also changes when you open or close the list in the sidebar."
+            value={prefs.sidebarExpanded}
+            onValueChange={(next) => change({ sidebarExpanded: next })}
+          />
+          {PHONE_ROW_ONLY ? (
+            <Text style={[muted, { padding: 12 }]}>
+              On phones the sidebar shows only the Recent Chats row, which opens the full list: Paseo gives the rows above its own
+              list too little room. For the list in the drawer, choose Recent Chats under Paseo Settings, Sidebar, Sidebar view.
+            </Text>
+          ) : null}
+          {(PHONE_ROW_ONLY ? (["sidebarHeightDesktop"] as const) : (["sidebarHeightPhone", "sidebarHeightDesktop"] as const)).map((key) => (
+              <View key={key} style={{ padding: 12, gap: 8 }}>
+                <Text style={{ color: theme.colors.foreground, fontSize: 14 }}>
+                  {key === "sidebarHeightPhone" ? "Height on phones" : "Height on wide screens"}
+                </Text>
+                <Text style={muted}>Share of the window height the list takes, even when fewer chats would fit. The grip under the list sets it too.</Text>
+                <Slider
+                  theme={theme}
+                  compact={compact}
+                  label={key === "sidebarHeightPhone" ? "phone sidebar list height" : "wide sidebar list height"}
+                  value={prefs[key]}
+                  min={15}
+                  max={85}
+                  step={5}
+                  display={`${prefs[key]}%`}
+                  onChange={(next) => change({ [key]: next })}
+                />
+              </View>
+          ))}
         </SettingsCard>
       </SettingsSection>
 
@@ -595,12 +633,23 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
     </>
   );
 
+  const byProject = mode.view === "projects";
   const previewContent =
     tab === "list" ? (
       <>
-        <LayoutPreview theme={theme} compact={previewCompact} layout={draft} groupByHost={prefs.groupByHost} />
+        {byProject ? null : <ListTabs theme={theme} compact={previewCompact} rows={PREVIEW_ROWS} tab={mode.tab} />}
+        <LayoutPreview
+          theme={theme}
+          compact={previewCompact}
+          layout={draft}
+          groupByHost={prefs.groupByHost}
+          byProject={byProject}
+          rows={byProject || mode.tab === "all" ? undefined : PREVIEW_ROWS.filter((row) => tabOf(row) === mode.tab)}
+        />
         {prefs.showTooltip ? <TooltipPreview theme={theme} transparency={prefs.tooltipTransparency} /> : null}
       </>
+    ) : tab === "chat" ? (
+      <ChatPreview theme={theme} prefs={prefs} catchUpReady={prefs.showCatchUpPill && Object.values(prefs.catchUpModels).some(Boolean)} />
     ) : null;
   const preview = previewContent ? (
     <View style={{ gap: 8 }}>
@@ -624,7 +673,7 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
 
   const options: Record<TabId, ReactNode> = {
     list: listOptions,
-    catchup: catchUpOptions,
+    chat: chatOptions,
     sidebar: sidebarOptions,
     version: versionOptions,
   };
