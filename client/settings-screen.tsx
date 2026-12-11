@@ -16,7 +16,7 @@ import { updateViewMode, useViewMode } from "./view-mode";
 import { ChatPreview } from "./chat-preview";
 import { CatchUpModelPicker } from "./model-picker";
 import { PREVIEW_ROWS } from "./preview-data";
-import { ListTabs, tabOf } from "./recent-panel";
+import { inTab, ListTabs } from "./recent-panel";
 import type { UpdateCheck } from "./store";
 import { getSidebarSwitch } from "./runtime";
 import { SIDEBAR_VIEW_ID } from "./sidebar-view";
@@ -634,7 +634,7 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
           layout={draft}
           groupByHost={prefs.groupByHost}
           byProject={byProject}
-          rows={byProject || mode.tab === "all" ? undefined : PREVIEW_ROWS.filter((row) => tabOf(row) === mode.tab)}
+          rows={byProject || mode.tab === "all" ? undefined : PREVIEW_ROWS.filter((row) => inTab(row, mode.tab))}
         />
         {prefs.showTooltip ? <TooltipPreview theme={theme} transparency={prefs.tooltipTransparency} /> : null}
       </>

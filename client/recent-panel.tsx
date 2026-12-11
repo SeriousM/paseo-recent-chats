@@ -28,6 +28,11 @@ const TAB_LABELS: Record<Tab, string> = { all: "All", unread: "Needs you", runni
 /** The Triage tab a row is listed under (besides All): Hidden chats go with Inactive. */
 export const tabOf = (row: TriageRow): Exclude<Tab, "all"> => (row.parked ? "inactive" : row.pinned ? "pinned" : row.bucket);
 
+/** Whether a tab lists the row: its own tab, and Needs you also lists pinned chats that need you. */
+export const inTab = (row: TriageRow, tab: Tab): boolean =>
+  tab === "all" ||
+  tabOf(row) === tab || (tab === "unread" && row.pinned && !row.parked && row.bucket === "unread");
+
 /** The view switch (chats or projects), hosts, search, new project and settings, then `extra`. */
 function ViewModeBar({
   theme,
@@ -121,7 +126,11 @@ function ViewModeBar({
 export function ListTabs({ theme, compact, rows, tab }: { theme: PluginTheme; compact: boolean; rows: readonly TriageRow[]; tab: Tab }) {
   const fs = useFontScale(theme);
   const counts = { all: rows.length, unread: 0, running: 0, inactive: 0, pinned: 0 };
-  for (const row of rows) counts[tabOf(row)] += 1;
+  for (const row of rows) {
+    counts[tabOf(row)] += 1;
+    // A pinned chat that needs you is in Needs you as well.
+    if (row.pinned && !row.parked && row.bucket === "unread") counts.unread += 1;
+  }
   const c = theme.colors;
   return (
     <View
@@ -288,7 +297,7 @@ export function RecentPanel({
   useEffect(() => {
     if (!reveal || projects || tab === "all") return;
     const row = result.all.find((candidate) => candidate.key === reveal.key);
-    if (row && tabOf(row) !== tab) updateViewMode({ tab: tabOf(row) });
+    if (row && !inTab(row, tab)) updateViewMode({ tab: tabOf(row) });
   }, [reveal?.id]);
   // Search filters what either view shows, drawn the same way.
   const searchText = showSearch ? query : "";
@@ -307,7 +316,7 @@ export function RecentPanel({
     if (searching) return result.all.filter((row) => scoreRow(searchText, row) !== null);
     if (projects) return result.all;
     const base = onShowAll ? result.rows : result.all;
-    return tab === "all" ? (onShowAll ? undefined : base) : base.filter((row) => tabOf(row) === tab);
+    return tab === "all" ? (onShowAll ? undefined : base) : base.filter((row) => inTab(row, tab));
   }, [searching, searchText, result, onShowAll, projects, tab]);
   const open = (row: TriageRow) => {
     setQuery("");
