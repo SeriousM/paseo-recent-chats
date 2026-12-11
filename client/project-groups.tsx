@@ -1,15 +1,22 @@
-// The heading of a project in the project list: a bar in the project's colour, its folder icon, name, how many
+// The heading of a project in the project list: a bar in the project's colour, its icon (Paseo's project logo or
+// lettered square on Paseo 0.21, else a folder, unless you chose one), name, how many
 // chats it has and how many need you, fold, and + for a new workspace. Hold or right-click it for its icon
 // and colour (prefs.treeStyles, synced). Layout after tliser/paseo-workspace-organizer.
 import type { PluginTheme } from "@getpaseo/plugin";
+import type { ProjectIconProps } from "@getpaseo/plugin/client/ui";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useRef, useState } from "react";
+import * as pluginUi from "@getpaseo/plugin/client/ui";
+import { useRef, useState, type ComponentType } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { ProjectGroup } from "./by-project";
 import { useFontScale } from "./font-scale";
-import { usePaseoNavigation } from "./navigation";
+import { usePaseoNavigation, useProjectRefs } from "./navigation";
 import { useContextMenu } from "./row-menu";
 import { setTreeStyle, TreeIcon, treeColor, TreeStyleEditor, useTreeStyle, type TreeStyle } from "./tree-style";
+
+// Paseo 0.21 renders a project's own icon; older apps lack it, so the folder stays there.
+const PaseoProjectIcon: ComponentType<ProjectIconProps> | null =
+  "ProjectIcon" in pluginUi && typeof pluginUi.ProjectIcon === "function" ? (pluginUi.ProjectIcon as ComponentType<ProjectIconProps>) : null;
 
 export function ProjectHeading({
   theme,
@@ -41,6 +48,7 @@ export function ProjectHeading({
   const [draft, setDraft] = useState<TreeStyle | null>(null);
   const look = draft ?? saved;
   const tint = treeColor(look, theme);
+  const projectRef = useProjectRefs().find((ref) => ref.hostId === group.hostId && ref.id === projectId);
   const node = useRef<View>(null);
   useContextMenu(node, () => {
     if (!preview) setDraft(saved ?? {});
@@ -72,7 +80,11 @@ export function ProjectHeading({
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <TreeIcon style={look} fallback="Folder" color={tint ?? c.foregroundMuted} size={fs(13)} />
+        {PaseoProjectIcon && projectRef && !look?.icon && !look?.emoji ? (
+          <PaseoProjectIcon project={projectRef} size={Math.round(fs(14))} displayName={group.name} />
+        ) : (
+          <TreeIcon style={look} fallback="Folder" color={tint ?? c.foregroundMuted} size={fs(13)} />
+        )}
         <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: fs(13), fontWeight: "600", color: c.foreground }}>
           {group.name}
         </Text>
@@ -109,7 +121,8 @@ export function ProjectHeading({
           theme={theme}
           compact={compact}
           value={draft}
-          fallbackIcon="Folder"
+          // With Paseo's own icon as the default no pick is marked until you choose one.
+          fallbackIcon={PaseoProjectIcon && projectRef ? "" : "Folder"}
           onChange={setDraft}
           onDone={() => {
             setTreeStyle(styleKey, draft);

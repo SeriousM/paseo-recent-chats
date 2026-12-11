@@ -59,7 +59,7 @@ export function useNewWorkspace(): (hostId: string, projectId: string) => void {
 }
 
 // Only Paseo 0.16 has useProjects; through the namespace it is just absent in older apps.
-const useProjectRefs: () => readonly ProjectRef[] =
+export const useProjectRefs: () => readonly ProjectRef[] =
   typeof (pluginClient as { useProjects?: unknown }).useProjects === "function" ? () => pluginClient.useProjects() : () => [];
 
 /**
