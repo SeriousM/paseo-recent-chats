@@ -3,6 +3,14 @@ import { AppState, Platform } from "react-native";
 import { parseHostColorNames } from "./format";
 import { currentOpenChat } from "./open-chat";
 
+// A chat's scrolling message list. Paseo 0.21 draws it with LegendList, which on the web may keep only its
+// nativeID (the DOM id) and not its test id.
+const CHAT_SCROLL = '[data-testid="agent-chat-scroll"], [id^="agent-chat-scroll"]';
+const CHAT_SCROLL_TEST_ID = '[data-testid="agent-chat-scroll"]';
+/** The chat scroll area in `root`: by test id where it is set, else by DOM id. */
+const chatScrollIn = (root: { querySelector(selector: string): DomElement | null }): DomElement | null =>
+  root.querySelector(CHAT_SCROLL_TEST_ID) ?? root.querySelector('[id^="agent-chat-scroll"]');
+
 declare const localStorage: {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -422,7 +430,7 @@ const OUTLINE_TICK = '[data-testid^="chat-outline-tick-"]';
 /** The nearest ancestor of `node` that also holds the chat's scroll area: the chat pane the rail belongs to. */
 function chatPaneOf(node: DomElement): DomElement | null {
   for (let at = node.parentElement; at; at = at.parentElement) {
-    if (at.querySelector('[data-testid="agent-chat-scroll"]')) return at;
+    if (at.querySelector(CHAT_SCROLL)) return at;
   }
   return null;
 }
@@ -433,7 +441,7 @@ function chatPaneOf(node: DomElement): DomElement | null {
  * moved instead, and again on the next two frames, since a virtualized list grows as it lays out its end.
  */
 function scrollPaneToBottom(pane: DomElement): void {
-  const scroll = pane.querySelector('[data-testid="agent-chat-scroll"]');
+  const scroll = chatScrollIn(pane);
   if (!scroll) return;
   const end = () => {
     scroll.scrollTop = scroll.scrollHeight;
@@ -536,7 +544,8 @@ export function jumpPrompt(key: "ArrowUp" | "ArrowDown" | "Home" | "End"): boole
   const rails = Array.from(document.querySelectorAll(OUTLINE_RAIL)).filter((rail) => rail.offsetParent !== null);
   const panes = rails.map((rail) => ({ rail, pane: chatPaneOf(rail) }));
   const chosen = panes.find(({ pane }) => pane?.contains(document.activeElement)) ?? panes[0];
-  const scrolls = Array.from(document.querySelectorAll('[data-testid="agent-chat-scroll"]')).filter((el) => el.offsetParent !== null);
+  const byTestId = Array.from(document.querySelectorAll(CHAT_SCROLL_TEST_ID));
+  const scrolls = (byTestId.length > 0 ? byTestId : Array.from(document.querySelectorAll('[id^="agent-chat-scroll"]'))).filter((el) => el.offsetParent !== null);
   const focusedPane = scrolls.find((el) => el.parentElement?.contains(document.activeElement))?.parentElement ?? scrolls[0]?.parentElement;
   const pane = chosen?.pane ?? focusedPane ?? null;
   if (!pane) return false;
@@ -553,7 +562,7 @@ export function jumpPrompt(key: "ArrowUp" | "ArrowDown" | "Home" | "End"): boole
       memo.index = 0;
       ticks[0].click();
     } else {
-      const scroll = pane.querySelector('[data-testid="agent-chat-scroll"]');
+      const scroll = chatScrollIn(pane);
       if (scroll) scroll.scrollTop = 0;
     }
     return true;
@@ -570,7 +579,7 @@ export function jumpPrompt(key: "ArrowUp" | "ArrowDown" | "Home" | "End"): boole
   const highlighted = widest > Math.min(...widths) ? widths.indexOf(widest) : -1;
   // No active prompt (above the first one, or the outline not caught up after a jump): where the last jump
   // went, else the top or the end of the chat by the scroll position.
-  const scroll = pane.querySelector('[data-testid="agent-chat-scroll"]');
+  const scroll = chatScrollIn(pane);
   const fallback = memo.rail === chosen.rail && memo.index >= 0 ? memo.index : scroll && scroll.scrollTop < 40 ? -1 : ticks.length - 1;
   const active = highlighted >= 0 ? highlighted : fallback;
   const current = memo.rail === chosen.rail && memo.index - 1 === active ? memo.index : active;
@@ -618,6 +627,9 @@ export function attachPromptJumpKeys(): () => void {
  * other than Alt, Ctrl or Cmd shortcuts. Every host's copy registers it; the first listener marks the event.
  * Returns a cleanup; a no-op off the web.
  */
+// The chat's message list, also where a click counts as an interaction (with the messages in it).
+const CHAT_AREA = `${CHAT_SCROLL}, [data-testid="assistant-message"], [data-testid="user-message"]`;
+
 export function onChatInteraction(handler: () => void): () => void {
   if (Platform.OS !== "web" || typeof document === "undefined" || !isDomTarget(window)) return () => {};
   const once = (event: object) => {
@@ -646,7 +658,7 @@ export function onChatInteraction(handler: () => void): () => void {
       return;
     }
     const target = event.target as { closest?(selector: string): unknown } | null;
-    if (target?.closest?.('[data-testid="agent-chat-scroll"]')) once(event);
+    if (target?.closest?.(CHAT_AREA)) once(event);
   };
   const key = (event: DomKeyEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
