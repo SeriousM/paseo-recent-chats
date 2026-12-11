@@ -19,7 +19,7 @@ export function RenameField({
   onSave(title: string): Promise<void>;
   onClose(): void;
 }) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const [value, setValue] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

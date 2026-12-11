@@ -49,7 +49,7 @@ function choicesOf(request: AgentRequest): Choice[] {
 
 function Answers({ theme, compact, row, request }: { theme: PluginTheme; compact: boolean; row: TriageRow; request: AgentRequest }) {
   const c = theme.colors;
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const question = oneTapQuestion(request);
@@ -115,7 +115,7 @@ function Answers({ theme, compact, row, request }: { theme: PluginTheme; compact
 /** The card under a chat in the Inbox popup; null when there is nothing beyond what its row shows. */
 export function InboxCard({ theme, compact, row }: { theme: PluginTheme; compact: boolean; row: TriageRow }) {
   const c = theme.colors;
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   if (row.bucket !== "unread") return null;
   let body: React.ReactNode = null;
   let tint = c.surface1;

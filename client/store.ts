@@ -249,6 +249,8 @@ function toChat(
   const catchUp = readCatchUp(agent.metadata);
   const request = agent.pendingPermissions?.length ? requestOf(agent.pendingPermissions[0]) : undefined;
   const errorText = agent.lastError?.trim();
+  // As Paseo counts it (getAgentWaitingOn): the daemon's number from 0.21, running background work before.
+  const waitingOn = agent.waitingOn ?? agent.backgroundWork?.runningCount ?? agent.backgroundWork?.count ?? 0;
   return {
     hostId: host.serverId,
     hostLabel: host.label,
@@ -270,6 +272,7 @@ function toChat(
     pendingPermissions: agent.pendingPermissions?.length ?? 0,
     failed: Boolean(agent.lastError),
     parentAgentId: agent.labels?.[PARENT_AGENT_LABEL]?.trim() || undefined,
+    ...(waitingOn > 0 ? { waitingOn } : null),
     ...(reply ? { reply } : null),
     ...(catchUp ? { catchUp } : null),
     ...(request ? { request } : null),

@@ -1,12 +1,17 @@
 // Text in the sidebar list follows the interface font size set in Paseo (Settings, Appearance), like
-// Paseo's own workspace list. Paseo scales its type ramp by that size over its default of 14 px; the
-// list's sizes are authored for 14 px and scale the same way. The app does not announce a change, so
-// the setting is re-read every few seconds while a list is on screen.
+// Paseo's own workspace list. Paseo scales its type ramp by that size over its default; the list's sizes
+// are authored for that default and scale the same way. Paseo 0.21 hands the size to plugins in the theme,
+// on every platform. Older apps do not: on web and desktop the setting is then re-read every few seconds
+// while a list is on screen, and phones keep the default.
+import type { PluginTheme } from "@getpaseo/plugin";
 import { useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 import { readUiFontSize } from "./web";
 
 /** Paseo's default interface font size on web and desktop, the size this plugin's text is authored for. */
 const BASE_UI_FONT_SIZE = 14;
+/** Paseo's default interface font size in the phone apps, where the plugin's text is shown unscaled. */
+const NATIVE_UI_FONT_SIZE = 15;
 const POLL_MS = 3000;
 
 let scale = 1;
@@ -48,7 +53,12 @@ function sizerFor(value: number): FontSizer {
   return sizer;
 }
 
-export function useFontScale(): FontSizer {
-  const value = useSyncExternalStore(subscribe, () => scale);
+/** The sizer for the interface font size in `theme` (Paseo 0.21 and later), else the one read from the app. */
+export function useFontScale(theme: PluginTheme): FontSizer {
+  const base = theme.fontSize?.base;
+  const value = useSyncExternalStore(base ? noSubscription : subscribe, () => scale);
+  if (base) return sizerFor(base / (Platform.OS === "web" ? BASE_UI_FONT_SIZE : NATIVE_UI_FONT_SIZE));
   return sizerFor(value);
 }
+
+const noSubscription = (): (() => void) => () => {};

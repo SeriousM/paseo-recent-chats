@@ -33,7 +33,7 @@ export function ProjectHeading({
   /** In the settings preview: the heading does nothing when pressed or held. */
   preview?: boolean;
 }) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const nav = usePaseoNavigation();
   const styleKey = `project:${group.key}`;
   const saved = useTreeStyle(styleKey);

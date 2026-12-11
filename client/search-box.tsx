@@ -31,7 +31,7 @@ export function SearchBox({
   onListKey?: (key: "up" | "down" | "enter") => boolean;
 }) {
   const height = compact ? 44 : 32;
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const box = useRef<View>(null);
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInput>(null);

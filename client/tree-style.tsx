@@ -75,7 +75,7 @@ export function TreeStyleEditor({
   onCancel(): void;
   onReset(): void;
 }) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   // The name field starts with the item's own icon when it is not one of the quick picks.
   const [typed, setTyped] = useState(() => (value.icon && !(ICONS as readonly string[]).includes(value.icon) ? value.icon : ""));
   const found = useMemo(() => searchIcons(typed, ICONS), [typed]);

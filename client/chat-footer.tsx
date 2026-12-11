@@ -45,7 +45,7 @@ function ChatFooter({ theme, host, agentId, openScreen }: PluginChatFooterItemPr
 function HistoryBar({ theme, target }: { theme: PluginChatFooterItemProps["theme"]; target: OpenTarget }) {
   const { store, snapshot, result } = useRecents();
   const history = useChatHistory();
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const gone = isEntryGone(store);
   const titleOf = (entry: string | undefined): string | null => {
     if (!entry) return null;

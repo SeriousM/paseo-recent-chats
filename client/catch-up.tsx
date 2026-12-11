@@ -76,7 +76,7 @@ export function onCatchUpRuns(listener: () => void): () => void {
 export function CatchUpCard({ theme, hostId, agentId }: { theme: PluginTheme; hostId: string; agentId: string }) {
   const key = chatKey(hostId, agentId);
   const state = useRuns();
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const chat = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().chats.find((candidate) => candidate.hostId === hostId && candidate.agentId === agentId));
   const c = theme.colors;
   const run = state.runs.get(key);

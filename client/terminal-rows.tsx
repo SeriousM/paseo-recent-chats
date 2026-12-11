@@ -22,7 +22,7 @@ export function TerminalRow({
   /** Runs before the tab opens (a search is cleared, a popup closes). */
   onOpen?: () => void;
 }) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const known = useTerminalList().some((item) => item.key === terminal.key);
   return (
     <Pressable
@@ -72,7 +72,7 @@ export function TerminalSearchList({
   workspaces: readonly { hostId: string; id: string; title: string; treeProject: string }[];
   onOpen?: () => void;
 }) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const terminals = useTerminalList();
   const found = useMemo(() => {
     const words = query.trim().split(/\s+/).filter(Boolean);

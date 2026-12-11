@@ -321,6 +321,24 @@ describe("chats in the snapshot", () => {
     store.dispose();
   });
 
+  it("takes what a chat waits on from the daemon, or its running background work from older hosts", async () => {
+    fake.hostData.set(
+      "a",
+      data([
+        agent("new", { waitingOn: 3, backgroundWork: { count: 1 } } as never),
+        agent("old", { backgroundWork: { count: 4, runningCount: 2 } } as never),
+        agent("none", { backgroundWork: { count: 0 } } as never),
+      ]),
+    );
+    const { store } = storeOn("a");
+    store.setHosts([host("a")]);
+    store.retain();
+    await settle();
+    const waitingOn = Object.fromEntries(store.getSnapshot().chats.map((chat) => [chat.agentId, chat.waitingOn]));
+    expect(waitingOn).toEqual({ new: 3, old: 2, none: undefined });
+    store.dispose();
+  });
+
   it("hides the chats of a host that is switched off, but keeps it in the filter", async () => {
     fake.hostData.set("a", data([agent("a1")]));
     fake.hostData.set("b", data([agent("b1")]));

@@ -44,7 +44,7 @@ export function RecentSidebarItem({ theme, layout, currentScreen, openScreen }: 
   // Remembered in prefs, so the list stays open (or closed) across drawer remounts and app restarts.
   const expanded = snapshot.prefs.sidebarExpanded && !rowOnly;
   const { height: windowHeight } = useWindowDimensions();
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const heightKey = layout.compact ? "sidebarHeightPhone" : "sidebarHeightDesktop";
   const savedPercent = snapshot.prefs[heightKey];
   // Percent while the grip is dragged; saved once on release so a drag is one settings write.
