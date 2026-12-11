@@ -22,7 +22,7 @@ The settings screen, where every row item can be shown, reordered, split over li
   need you and **+** for a new workspace; hold or right-click a heading for its icon and colour.
 - The header counts what needs you by kind: asks you, failed, unread; then running chats and unsent drafts.
 - Back and forward arrows in the sidebar row go through the chats you had open, most recently used first.
-- Text follows the interface font size set in Paseo (Settings, Appearance) on web and desktop.
+- Text follows the interface font size set in Paseo (Settings, Appearance): on web and desktop, and on phones from Paseo 0.21.
 - The search button searches every chat and terminal, whatever the tab. The Hosts dropdown switches hosts
   on or off and grouping by host.
 - One row per chat, from every connected host. Default row: host tag, status light, project,
@@ -41,7 +41,7 @@ The settings screen, where every row item can be shown, reordered, split over li
   so that host needs a current Recent Chats. Opening workspaces and starting a new workspace need the
   Paseo 0.16 sidebar view.
 - Opening a waiting chat leaves it in Needs you with a grey light until another chat is open or its state changes, so the list does not jump under the pointer.
-- Status symbols in Paseo's own colours: Paseo's turning blue ring while a chat runs, a pulsing amber "?" while it asks you (a question or permission request, also while it runs), a green tick when done and unseen (bold while the agent is in memory, thin once Paseo has released it), a red warning triangle when failed (filled, or outlined once released); inactive chats show how they last ended, in grey.
+- Status symbols in Paseo's own colours: Paseo's turning blue ring while a chat runs, the ring standing still with a blue "+N" while it waits on sub-agents or background work it started (Paseo 0.21's Waiting), a pulsing amber "?" while it asks you (a question or permission request, also while it runs), a green tick when done and unseen (bold while the agent is in memory, thin once Paseo has released it), a red warning triangle when failed (filled, or outlined once released); inactive chats show how they last ended, in grey.
 - **Inbox pill** in every chat's composer with live counts and the same list as a popup. A chat that asks
   you can be answered right there (Allow, Deny, or the question's options); a failed chat shows its error.
 - **Later pill** marks the chat you are in as unread and opens the next one.

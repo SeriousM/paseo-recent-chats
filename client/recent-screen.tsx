@@ -16,7 +16,7 @@ import { useTouchInput } from "./input";
  * list, Projects and Triage, as the sidebar shows it elsewhere.
  */
 function PhoneScreen({ theme, layout, navigation }: PluginScreenProps) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const newWorkspace = useNewWorkspace();
   const goTo = navigation?.openWorkspace;
   const openWorkspace = (hostId: string, workspaceId: string) => goTo?.({ workspaceId, serverId: hostId });

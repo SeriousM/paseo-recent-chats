@@ -613,3 +613,34 @@ describe("hidden chats", () => {
     expect(setHidden(hidden, "h1:a", false, NOW)["h1:a"]).toBeUndefined();
   });
 });
+
+describe("waiting on what it started", () => {
+  it("lists a chat whose turn ended but that waits on sub-agents or background work as busy, not done", () => {
+    const result = buildTriage(
+      [chat("waits", { waitingOn: 2, attention: attention(1) }), chat("done", { attention: attention(2) })],
+      {},
+      limits,
+      NOW,
+    );
+    const waits = result.all.find((row) => row.agentId === "waits");
+    expect(waits).toMatchObject({ bucket: "running", led: "waiting", waitingOn: 2 });
+    expect(result.counts).toMatchObject({ unread: 1, running: 1 });
+  });
+
+  it("still needs you when it asks for a permission while waiting", () => {
+    const result = buildTriage([chat("asks", { waitingOn: 1, pendingPermissions: 1, attention: attention(1, "permission") })], {}, limits, NOW);
+    expect(result.all[0]).toMatchObject({ bucket: "unread", led: "permission" });
+  });
+
+  it("counts only for an idle chat: a running turn stays running, a failed one keeps its error", () => {
+    const result = buildTriage(
+      [chat("run", { status: "running", startedAt: ago(MIN), waitingOn: 3 }), chat("err", { status: "error", waitingOn: 1, attention: attention(1, "error") })],
+      {},
+      limits,
+      NOW,
+    );
+    expect(result.all.find((row) => row.agentId === "run")).toMatchObject({ led: "running" });
+    expect(result.all.find((row) => row.agentId === "run")?.waitingOn).toBeUndefined();
+    expect(result.all.find((row) => row.agentId === "err")).toMatchObject({ bucket: "unread", led: "error" });
+  });
+});

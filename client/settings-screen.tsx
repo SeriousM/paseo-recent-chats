@@ -1,6 +1,6 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import * as pluginUi from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { RowToken } from "../shared/layout";
@@ -18,6 +18,8 @@ import { CatchUpModelPicker } from "./model-picker";
 import { PREVIEW_ROWS } from "./preview-data";
 import { ListTabs, tabOf } from "./recent-panel";
 import type { UpdateCheck } from "./store";
+import { getSidebarSwitch } from "./runtime";
+import { SIDEBAR_VIEW_ID } from "./sidebar-view";
 import { copyText } from "./row-menu";
 import { PHONE_ROW_ONLY } from "./sidebar-item";
 import { clipboardWriter, readUserAgent } from "./web";
@@ -116,6 +118,11 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
   const { store, snapshot } = useRecents();
   const { prefs, hosts } = snapshot;
   const mode = useViewMode();
+  const sidebarSwitch = getSidebarSwitch();
+  const wholeSidebar = useSyncExternalStore(
+    (listener) => sidebarSwitch?.subscribe(listener) ?? (() => {}),
+    () => sidebarSwitch?.isActive(SIDEBAR_VIEW_ID) ?? false,
+  );
   const compact = screen.compact;
   const { width } = useWindowDimensions();
   const wide = !compact && width >= TWO_COLUMNS_FROM;
@@ -450,6 +457,19 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
+      {sidebarSwitch ? (
+        <SettingsSection title="Whole sidebar">
+          <SettingsCard>
+            <SettingsSwitch
+              label="Recent Chats as the whole sidebar"
+              hint="On this device, in place of Paseo's workspace list. Same as Paseo Settings, Sidebar, Sidebar view; also in the Command Center."
+              value={wholeSidebar}
+              onValueChange={(next) => void (next ? sidebarSwitch.select(SIDEBAR_VIEW_ID) : sidebarSwitch.selectDefault())}
+            />
+          </SettingsCard>
+        </SettingsSection>
+      ) : null}
+
       <SettingsSection title="Sidebar list">
         <SettingsCard>
           <SettingsSwitch
@@ -461,7 +481,7 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
           {PHONE_ROW_ONLY ? (
             <Text style={[muted, { padding: 12 }]}>
               On phones the sidebar shows only the Recent Chats row, which opens the full list: Paseo gives the rows above its own
-              list too little room. For the list in the drawer, choose Recent Chats under Paseo Settings, Sidebar, Sidebar view.
+              list too little room. For the list in the drawer, {sidebarSwitch ? "switch on Recent Chats as the whole sidebar above" : "choose Recent Chats under Paseo Settings, Sidebar, Sidebar view"}.
             </Text>
           ) : null}
           {(PHONE_ROW_ONLY ? (["sidebarHeightDesktop"] as const) : (["sidebarHeightPhone", "sidebarHeightDesktop"] as const)).map((key) => (

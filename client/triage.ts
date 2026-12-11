@@ -6,7 +6,7 @@ import type { AgentRequest } from "../shared/request";
 export type AttentionReason = "finished" | "error" | "permission";
 export type AgentStatus = "initializing" | "idle" | "running" | "error" | "closed";
 export type Bucket = "unread" | "running" | "inactive";
-export type Led = "permission" | "error" | "finished" | "running" | "idle";
+export type Led = "permission" | "error" | "finished" | "running" | "waiting" | "idle";
 
 export interface ChatInput {
   hostId: string;
@@ -41,6 +41,11 @@ export interface ChatInput {
   runningSubAgents?: number;
   /** Messages waiting in the chat's queue on its host (Paseo 0.19 and later). */
   queued?: number;
+  /**
+   * What the chat waits on after its turn ended: sub-agents, background shells and monitors, pull request
+   * watches. The daemon counts it from Paseo 0.21; older hosts report only background work.
+   */
+  waitingOn?: number;
   /** The opening of the agent's last reply, stored by the chat's host when a turn ends. */
   reply?: LastReply;
   /** The catch-up last written for the chat (on request, by the model chosen for its host). */
@@ -101,6 +106,8 @@ export interface TriageRow {
   remindAt?: number;
   /** Messages waiting in the chat's queue; the row shows a stack after the title. */
   queued?: number;
+  /** What a waiting chat (led "waiting") waits on; the row shows it as a blue "+N". */
+  waitingOn?: number;
   /** Hidden by the user: listed after every section, in the folded Hidden section. */
   parked?: boolean;
   /**
@@ -176,7 +183,7 @@ const compare = (a: TriageRow, b: TriageRow, direction: 1 | -1): number =>
   a.agentId.localeCompare(b.agentId);
 
 /** Most urgent first: waiting for you, failed, finished and unseen, running, inactive. */
-export const LED_RANK: Record<Led, number> = { permission: 0, error: 1, finished: 2, running: 3, idle: 4 };
+export const LED_RANK: Record<Led, number> = { permission: 0, error: 1, finished: 2, running: 3, waiting: 4, idle: 5 };
 
 export interface TriageOptions {
   /** Triage each host on its own: caps apply per host and rows come out host by host. */
@@ -266,6 +273,7 @@ function rowBase(chat: ChatInput) {
     failed: chat.status === "error" || chat.failed === true,
     ...(chat.runningSubAgents ? { runningSubAgents: chat.runningSubAgents } : null),
     ...(chat.queued ? { queued: chat.queued } : null),
+    ...(chat.status === "idle" && chat.waitingOn ? { waitingOn: chat.waitingOn } : null),
     ...(chat.reply ? { reply: chat.reply } : null),
     ...(chat.catchUp ? { catchUp: chat.catchUp } : null),
     ...(chat.request ? { request: chat.request } : null),
@@ -319,31 +327,35 @@ function triageOne(
       ? { sortAt: Math.min(...asking.map((child) => child.sortAt)), led: "permission" as const, blocked: true }
       : unreadState(chat, overlay[key], limits, now);
     let row: TriageRow;
+    // Its turn ended, but it still waits on what it started (sub-agents, background work, PR watches): as in
+    // Paseo, it is busy, not done.
+    const waiting = chat.status === "idle" && (chat.waitingOn ?? 0) > 0;
+    const busy = chat.status === "running" || waiting;
     // The daemon keeps its "finished" or "error" flag while the chat works on a new turn. That flag is about
-    // the turn before: a running chat shows as running, and turns unread again when this turn ends. Only a
-    // chat that waits for a permission needs you while it runs.
-    if (state && !(chat.status === "running" && !state.blocked)) {
+    // the turn before: a busy chat shows as running or waiting, and turns unread again once it is done. Only a
+    // chat that waits for a permission needs you while it is busy.
+    if (state && !(busy && !state.blocked)) {
       // Waiting only because a sub-agent asks: the row's light is the chat's own (running, its own unread
       // light, or resting), the question's light is on the sub-agent's row under it.
-      const own = asking ? (chat.status === "running" ? "running" : (unreadState(chat, overlay[key], limits, now)?.led ?? "idle")) : undefined;
+      const own = asking ? (chat.status === "running" ? "running" : waiting ? "waiting" : (unreadState(chat, overlay[key], limits, now)?.led ?? "idle")) : undefined;
       row = { ...base, bucket: "unread", pinned: isPinned, led: state.led, sortAt: state.sortAt, ...(own ? { ownLed: own } : null) };
       unread.push(row);
     } else if (
       linger?.key === key &&
       linger.status === chat.status &&
       linger.lastUserMessageAt === chat.lastUserMessageAt &&
-      chat.status !== "running"
+      !busy
     ) {
       // Held only while it rests: a chat that asked during its turn and was answered keeps running, so it
       // belongs in Running, not grey in Needs you.
       row = { ...base, bucket: "unread", pinned: isPinned, led: "idle", sortAt: linger.sortAt };
       unread.push(row);
-    } else if (chat.status === "running") {
+    } else if (busy) {
       row = {
         ...base,
         bucket: "running",
         pinned: isPinned,
-        led: "running",
+        led: waiting ? "waiting" : "running",
         sortAt: chat.startedAt ?? chat.updatedAt,
       };
       running.push(row);

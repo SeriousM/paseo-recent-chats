@@ -78,6 +78,7 @@ export function ledColor(theme: PluginTheme, led: Led): string {
     case "error":
       return dots.failed;
     case "running":
+    case "waiting":
       return dots.running;
     case "finished":
       return dots.ready;
@@ -182,6 +183,16 @@ export function LedDot({
       </View>
     );
   }
+  if (led === "waiting") {
+    // The running ring standing still: busy on what it started, its own turn over.
+    const stroke = size / 8;
+    return (
+      <View style={box}>
+        <View style={{ position: "absolute", width: size, height: size, borderRadius: size / 2, borderWidth: stroke, borderColor: color, opacity: 0.55 }} />
+        <View style={{ width: size / 2, height: size / 2, borderRadius: size / 4, backgroundColor: color, opacity: 0.55 }} />
+      </View>
+    );
+  }
   if (led === "permission") {
     return (
       <View style={box}>
@@ -269,7 +280,7 @@ export function FullNamesCard({
 }) {
   const title = chatTitle(row.title, row.provider, row.agentId);
   const alpha = 1 - Math.min(90, Math.max(0, transparency)) / 100;
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const muted = theme.colors.foregroundMuted;
   const small = { fontSize: fs(11.5), color: muted };
   const style = useMemo(
@@ -440,7 +451,7 @@ export function TipButton({
   const node = useRef<View>(null);
   const layer = useContext(CardLayerContext);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const hide = () => {
     if (timer.current !== null) {
       clearTimeout(timer.current);
@@ -621,7 +632,7 @@ function ChatRow({
   );
   const hostTint = hostColors(hostColor, isDark(theme.colors.surface0));
   const title = chatTitle(row.title, row.provider, row.agentId);
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const fontSize = fs(compact ? 14 : 13);
   const smallFont = fs(compact ? 12 : 11);
   const gap = compact ? 8 : 6;
@@ -653,7 +664,7 @@ function ChatRow({
     }),
     [theme, compact, current, gap, fs],
   );
-  const state = row.bucket === "unread" ? "unread" : row.bucket === "running" ? "running" : "inactive";
+  const state = row.bucket === "unread" ? "unread" : row.bucket === "running" ? (row.led === "waiting" ? "waiting" : "running") : "inactive";
   // The full names appear while the pointer rests on the row (desktop) or after a long press (touch, where
   // long press renames instead when renaming is offered).
   const [showFull, setShowFull] = useState(false);
@@ -879,7 +890,9 @@ function ChatRow({
         </View>
       );
     }
-    const subs = isTitle ? (row.runningSubAgents ?? 0) : 0;
+    // A waiting chat counts all it waits on (sub-agents, background work, PR watches), others their running sub-agents.
+    const waitingOn = isTitle && (row.ownLed ?? row.led) === "waiting" ? (row.waitingOn ?? 0) : 0;
+    const subs = waitingOn || (isTitle ? (row.runningSubAgents ?? 0) : 0);
     const drafted = isTitle && draft;
     const waiting = isTitle ? (row.queued ?? 0) : 0;
     const reminder = isTitle ? row.remindAt : undefined;
@@ -896,7 +909,7 @@ function ChatRow({
             fontFamily: mono ? MONO : undefined,
             // White while the chat waits for you (unread); grey once read, also the open chat held in Needs you.
             // Only the chat's own unread light counts: not a sub-agent's question, not its own running.
-            color: isTitle && row.bucket === "unread" && !["idle", "running"].includes(row.ownLed ?? row.led) ? theme.colors.foreground : theme.colors.foregroundMuted,
+            color: isTitle && row.bucket === "unread" && !["idle", "running", "waiting"].includes(row.ownLed ?? row.led) ? theme.colors.foreground : theme.colors.foregroundMuted,
           },
         ]}
       >
@@ -932,7 +945,7 @@ function ChatRow({
         ) : null}
         {subs > 0 ? (
         <Text
-          accessibilityLabel={`${subs} running sub-agent${subs === 1 ? "" : "s"}`}
+          accessibilityLabel={waitingOn ? `Waiting on ${subs} task${subs === 1 ? "" : "s"}` : `${subs} running sub-agent${subs === 1 ? "" : "s"}`}
           style={{ fontSize: smallFont, fontWeight: "600", color: ledColor(theme, "running") }}
         >
           {`+${subs}`}
@@ -1183,7 +1196,7 @@ export function HostFilter({
   onToggleGroupByHost(): void;
 }) {
   const dark = isDark(theme.colors.surface0);
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6 }}>
       {hosts.length >= 2 ? (
@@ -1276,7 +1289,7 @@ export function HostHeading({
   after?: ReactNode;
 }) {
   const tint = hostColors(colorName, isDark(theme.colors.surface0));
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const content = (
     <>
       <View
@@ -1464,7 +1477,7 @@ export function TriageList({
   };
   const lines = useMemo(() => visibleLines(prefs.layout), [prefs.layout]);
   const columns = useMemo(() => columnChars(shown, prefs.layout), [shown, prefs.layout]);
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const styles = useMemo(
     () => ({
       // Same spacing as the Projects view's Pinned heading: chevron first, rows indented under it.

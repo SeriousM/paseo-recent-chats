@@ -3,7 +3,7 @@ import { GoScreen } from "./client/go-screen";
 import { registerPills } from "./client/pills";
 import { registerChatFooter } from "./client/chat-footer";
 import { RecentScreen } from "./client/recent-screen";
-import { getStore, SETTINGS_SCREEN_ID, setProjectOpener, setSettingsOpener, setStore, setTerminalCreator, setTerminalOpener } from "./client/runtime";
+import { getStore, SETTINGS_SCREEN_ID, setProjectOpener, setSettingsOpener, setSidebarSwitch, setStore, setTerminalCreator, setTerminalOpener } from "./client/runtime";
 import { SettingsScreen } from "./client/settings-screen";
 import { RECENT_SCREEN_ID, RecentSidebarItem } from "./client/sidebar-item";
 import { RecentSidebarView, SIDEBAR_VIEW_ID } from "./client/sidebar-view";
@@ -30,6 +30,9 @@ export default function contribute(client: PluginClientContext) {
   const terminals = client.paseo?.terminals as { ref?: unknown } | undefined;
   setTerminalOpener(typeof terminals?.ref === "function" ? (ref) => client.paseo.terminals.ref(ref).focus() : null);
   setTerminalCreator(async (hostId, workspaceId) => (await getPaseoClient(hostId).workspaces.ref(workspaceId).terminals.create()).id);
+  // Paseo 0.21 lets a plugin switch the sidebar to its own view and back.
+  const sidebarSwitch = typeof (client as Partial<PluginClientContext>).sidebarView?.toggle === "function" ? client.sidebarView : null;
+  setSidebarSwitch(sidebarSwitch);
 
   const cleanups = [
     client.addScreen({ id: RECENT_SCREEN_ID, title: "Recent Chats", Component: RecentScreen }),
@@ -55,6 +58,18 @@ export default function contribute(client: PluginClientContext) {
       context: "global",
       onSelect: ({ openScreen }) => openScreen({ screenId: RECENT_SCREEN_ID }),
     }),
+    ...(sidebarSwitch
+      ? [
+          client.addCommandCenterItem({
+            id: "toggle-sidebar-view",
+            title: "Recent Chats: switch the sidebar to or from Recent Chats",
+            icon: "Inbox",
+            keywords: ["sidebar", "view", "workspaces", "inbox"],
+            context: "global",
+            onSelect: () => void sidebarSwitch.toggle(SIDEBAR_VIEW_ID),
+          }),
+        ]
+      : []),
     registerPills(client),
     // Phones: back and forward under each chat.
     registerChatFooter(client),
@@ -85,6 +100,7 @@ export default function contribute(client: PluginClientContext) {
     getStore().dispose();
     setStore(null);
     setSettingsOpener(null);
+    setSidebarSwitch(null);
     setProjectOpener(null);
     setTerminalOpener(null);
     setTerminalCreator(null);

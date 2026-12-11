@@ -90,7 +90,7 @@ export function MenuView({
   groups: MenuGroups;
   onClose(): void;
 }) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const toast = useToast();
   const [confirming, setConfirming] = useState<MenuItem | null>(null);
   const [sub, setSub] = useState<MenuItem | null>(null);

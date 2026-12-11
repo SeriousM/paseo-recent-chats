@@ -1,6 +1,6 @@
 // The one store of this plugin installation, created by the client entry and read by every surface,
 // plus the entry's navigation actions for surfaces that are not handed them as props.
-import type { ProjectRef, TerminalRef } from "@getpaseo/plugin/client";
+import type { PluginSidebarViewController, ProjectRef, TerminalRef } from "@getpaseo/plugin/client";
 import type { RecentsStore } from "./store";
 
 export const SETTINGS_SCREEN_ID = "recent-chats";
@@ -25,6 +25,15 @@ export function setSettingsOpener(opener: (() => void) | null): void {
 export function openPluginSettings(): void {
   openSettings?.();
 }
+
+/** Switches Paseo's sidebar to Recent Chats and back (Paseo 0.21 and later); null on older apps. */
+let sidebarSwitch: PluginSidebarViewController | null = null;
+
+export function setSidebarSwitch(controller: PluginSidebarViewController | null): void {
+  sidebarSwitch = controller;
+}
+
+export const getSidebarSwitch = (): PluginSidebarViewController | null => sidebarSwitch;
 
 /** Opens Paseo's own new-workspace screen for a project, filled in for it (Paseo 0.16 and later). */
 let projectOpener: ((ref: ProjectRef) => void) | null = null;

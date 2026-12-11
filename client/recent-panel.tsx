@@ -119,7 +119,7 @@ function ViewModeBar({
 
 /** One section at a time, or All; each with its count. The tab shown is kept on the device. Also the settings preview. */
 export function ListTabs({ theme, compact, rows, tab }: { theme: PluginTheme; compact: boolean; rows: readonly TriageRow[]; tab: Tab }) {
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const counts = { all: rows.length, unread: 0, running: 0, inactive: 0, pinned: 0 };
   for (const row of rows) counts[tabOf(row)] += 1;
   const c = theme.colors;
@@ -209,7 +209,7 @@ export function HeaderControls({
   const { result } = useRecents();
   const { running } = result.counts;
   const drafts = useDraftCount();
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   // Needs you split by why: asks you, failed, finished unseen; each with its own mark, readable without colour.
   const waiting = { permission: 0, error: 0, finished: 0 };
   for (const row of result.all) if (row.bucket === "unread" && row.led in waiting) waiting[row.led as keyof typeof waiting] += 1;
@@ -263,7 +263,7 @@ export function RecentPanel({
 }) {
   const { store, snapshot, result } = useRecents();
   const touch = useTouchInput();
-  const fs = useFontScale();
+  const fs = useFontScale(theme);
   const hiddenHosts = snapshot.hosts.filter((host) => host.hidden);
   const [query, setQuery] = useState("");
   const [showSearch, setShowSearch] = useState(searchOpen);
