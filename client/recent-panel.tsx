@@ -28,10 +28,10 @@ const TAB_LABELS: Record<Tab, string> = { all: "All", unread: "Needs you", runni
 /** The Triage tab a row is listed under (besides All): Hidden chats go with Inactive. */
 export const tabOf = (row: TriageRow): Exclude<Tab, "all"> => (row.parked ? "inactive" : row.pinned ? "pinned" : row.bucket);
 
-/** Whether a tab lists the row: its own tab, and Needs you also lists pinned chats that need you. */
+/** Whether a tab lists the row: its own tab, and Needs you and Running also list the pinned chats in them. */
 export const inTab = (row: TriageRow, tab: Tab): boolean =>
   tab === "all" ||
-  tabOf(row) === tab || (tab === "unread" && row.pinned && !row.parked && row.bucket === "unread");
+  tabOf(row) === tab || ((tab === "unread" || tab === "running") && row.pinned && !row.parked && row.bucket === tab);
 
 /** The view switch (chats or projects), hosts, search, new project and settings, then `extra`. */
 function ViewModeBar({
@@ -128,8 +128,8 @@ export function ListTabs({ theme, compact, rows, tab }: { theme: PluginTheme; co
   const counts = { all: rows.length, unread: 0, running: 0, inactive: 0, pinned: 0 };
   for (const row of rows) {
     counts[tabOf(row)] += 1;
-    // A pinned chat that needs you is in Needs you as well.
-    if (row.pinned && !row.parked && row.bucket === "unread") counts.unread += 1;
+    // A pinned chat that needs you or runs is in Needs you or Running as well.
+    if (row.pinned && !row.parked && row.bucket !== "inactive") counts[row.bucket] += 1;
   }
   const c = theme.colors;
   return (
