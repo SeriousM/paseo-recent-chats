@@ -21,10 +21,6 @@ export interface Recents {
 
 export function limitsOf(prefs: Prefs): TriageLimits {
   return {
-    maxUnread: prefs.maxUnread,
-    maxRunning: prefs.maxRunning,
-    maxInactive: prefs.maxInactive,
-    inactiveWindowDays: prefs.inactiveWindowDays,
     unreadExpiryDays: prefs.unreadExpiryDays,
   };
 }

@@ -28,11 +28,6 @@ export const prefsSettings = defineSettings({
   scope: "host",
   version: 1,
   schema: z.object({
-    maxUnread: z.number().int().min(1).max(50).default(6),
-    maxRunning: z.number().int().min(0).max(50).default(3),
-    maxInactive: z.number().int().min(0).max(50).default(4),
-    /** Inactive chats whose last message is older than this are left out of the capped list. */
-    inactiveWindowDays: z.number().int().min(1).max(365).default(14),
     /** Unread chats waiting longer than this fall back to inactive so a stale item cannot own the top. */
     unreadExpiryDays: z.number().int().min(1).max(365).default(7),
     groupHeadings: z.boolean().default(true),

@@ -69,10 +69,6 @@ export type OverlayEntry = {
 export type Overlay = Readonly<Record<string, OverlayEntry>>;
 
 export interface TriageLimits {
-  maxUnread: number;
-  maxRunning: number;
-  maxInactive: number;
-  inactiveWindowDays: number;
   unreadExpiryDays: number;
 }
 
@@ -122,16 +118,12 @@ export interface TriageRow {
 }
 
 export interface TriageResult {
-  /** Capped list for compact surfaces, in display order. */
-  rows: TriageRow[];
-  /** Every chat in display order, for the full screen. */
+  /** Every chat in display order. */
   all: TriageRow[];
   /** Chats per state. Pinned chats count in their state too. */
   counts: Record<Bucket, number>;
   /** Number of pinned chats. */
   pinned: number;
-  /** Rows present in `all` but cut from `rows`, per bucket (inactive counts only chats inside the window). */
-  hidden: Record<Bucket, number>;
   /** Most urgent LED among unread chats, null when nothing is unread. */
   worstUnread: Led | null;
 }
@@ -233,22 +225,16 @@ export function buildTriage(
   );
 
   const merged: TriageResult = {
-    rows: [],
     all: [],
     counts: { unread: 0, running: 0, inactive: 0 },
     pinned: 0,
-    hidden: { unread: 0, running: 0, inactive: 0 },
     worstUnread: null,
   };
   for (const hostId of hostIds) {
     const part = triageOne(byHost.get(hostId) ?? [], overlay, limits, now, options);
-    merged.rows.push(...part.rows);
     merged.all.push(...part.all);
     merged.pinned += part.pinned;
-    for (const bucket of ["unread", "running", "inactive"] as const) {
-      merged.counts[bucket] += part.counts[bucket];
-      merged.hidden[bucket] += part.hidden[bucket];
-    }
+    for (const bucket of ["unread", "running", "inactive"] as const) merged.counts[bucket] += part.counts[bucket];
     if (
       part.worstUnread !== null &&
       (merged.worstUnread === null || LED_RANK[part.worstUnread] < LED_RANK[merged.worstUnread])
@@ -393,27 +379,15 @@ function triageOne(
   // Pinned sorts on the age its rows show (`sortAt`), so a chat that just finished moves to the top.
   const pinnedRows = pinned.sort((a, b) => compare(a, b, sign("pinned")));
 
-  // Caps and the inactive window apply to chats that are not pinned; a pinned chat is always listed.
+  // A pinned chat is listed under Pinned, not again in its state's section.
   const loose = (rows: TriageRow[]) => rows.filter((row) => !row.pinned);
-  const looseUnread = loose(unread);
-  const looseRunning = loose(running);
-  const windowStart = now - limits.inactiveWindowDays * DAY_MS;
-  const looseInactive = loose(inactive).filter((row) => row.sortAt >= windowStart);
-
-  const shownBy: Record<Section, TriageRow[]> = {
-    pinned: pinnedRows,
-    unread: looseUnread.slice(0, limits.maxUnread),
-    running: looseRunning.slice(0, limits.maxRunning),
-    inactive: looseInactive.slice(0, limits.maxInactive),
-  };
   const allBy: Record<Section, TriageRow[]> = {
     pinned: pinnedRows,
-    unread: looseUnread,
-    running: looseRunning,
+    unread: loose(unread),
+    running: loose(running),
     inactive: loose(inactive),
   };
   parked.sort((a, b) => b.sortAt - a.sortAt);
-  const rows = [...sectionOrder.flatMap((section) => shownBy[section]), ...parked];
 
   // A held chat (opened, grey) sits in Needs you but is read: it neither counts nor colours the inbox.
   const waiting = unread.filter((row) => row.led !== "idle");
@@ -423,15 +397,9 @@ function triageOne(
   }
 
   return {
-    rows,
     all: [...sectionOrder.flatMap((section) => allBy[section]), ...parked],
     counts: { unread: waiting.length, running: running.length, inactive: inactive.length },
     pinned: pinnedRows.length,
-    hidden: {
-      unread: Math.max(0, looseUnread.length - limits.maxUnread),
-      running: Math.max(0, looseRunning.length - limits.maxRunning),
-      inactive: Math.max(0, looseInactive.length - limits.maxInactive),
-    },
     worstUnread,
   };
 }

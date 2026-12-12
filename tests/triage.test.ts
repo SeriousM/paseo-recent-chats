@@ -18,10 +18,6 @@ const DAY = 86_400_000;
 const ago = (ms: number) => NOW - ms;
 
 const limits: TriageLimits = {
-  maxUnread: 3,
-  maxRunning: 2,
-  maxInactive: 2,
-  inactiveWindowDays: 14,
   unreadExpiryDays: 7,
 };
 
@@ -62,16 +58,15 @@ describe("section order", () => {
   ];
   const overlay: Overlay = { "h1:pin": { pinnedAt: ago(1 * MIN) } };
 
-  it("lists the sections in the chosen order, in the capped list and in all", () => {
+  it("lists the sections in the chosen order", () => {
     const result = buildTriage(chats, overlay, limits, NOW, { sectionOrder: ["inactive", "running", "unread", "pinned"] });
-    expect(ids(result.rows)).toEqual(["idle", "run", "new", "pin"]);
     expect(ids(result.all)).toEqual(["idle", "run", "new", "pin"]);
   });
 
   it("keeps pinned, needs you, running, inactive without a chosen order, also per host", () => {
-    expect(ids(buildTriage(chats, overlay, limits, NOW).rows)).toEqual(["pin", "new", "run", "idle"]);
+    expect(ids(buildTriage(chats, overlay, limits, NOW).all)).toEqual(["pin", "new", "run", "idle"]);
     const grouped = buildTriage(chats, overlay, limits, NOW, { groupByHost: true, sectionOrder: ["running", "pinned", "unread", "inactive"] });
-    expect(ids(grouped.rows)).toEqual(["run", "pin", "new", "idle"]);
+    expect(ids(grouped.all)).toEqual(["run", "pin", "new", "idle"]);
   });
 
   it("accepts only an order naming every section once, and defaults the rest", () => {
@@ -81,14 +76,13 @@ describe("section order", () => {
     expect(schema.safeParse({ sectionOrder: ["pinned", "unread", "running"] }).success).toBe(false);
   });
 
-  it("sorts inside each section in the chosen direction, and the limit keeps the first", () => {
+  it("sorts inside each section in the chosen direction", () => {
     const waiting = [chat("u-old", { attention: attention(30) }), chat("u-mid", { attention: attention(20) }), chat("u-new", { attention: attention(10) }), chat("u-newest", { attention: attention(1) })];
     const pins: Overlay = { "h1:p1": { pinnedAt: ago(1 * MIN) }, "h1:p2": { pinnedAt: ago(5 * MIN) } };
     const result = buildTriage([...waiting, chat("p1", { lastUserMessageAt: ago(60) }), chat("p2", { lastUserMessageAt: ago(5) })], pins, limits, NOW, {
       sectionSort: { pinned: "newest", unread: "newest", running: "oldest", inactive: "newest" },
     });
-    expect(ids(result.rows)).toEqual(["p2", "p1", "u-newest", "u-new", "u-mid"]);
-    expect(result.hidden.unread).toBe(1);
+    expect(ids(result.all)).toEqual(["p2", "p1", "u-newest", "u-new", "u-mid", "u-old"]);
   });
 
   it("fills a missing section direction with its default", () => {
@@ -113,10 +107,10 @@ describe("buckets and ordering", () => {
         chat("unread-old", { attention: attention(50) }),
       ],
       {},
-      { ...limits, maxUnread: 9, maxRunning: 9, maxInactive: 9 },
+      limits,
       NOW,
     );
-    expect(ids(result.rows)).toEqual([
+    expect(ids(result.all)).toEqual([
       "unread-old",
       "unread-new",
       "run-old",
@@ -133,7 +127,7 @@ describe("buckets and ordering", () => {
       limits,
       NOW,
     );
-    expect(result.rows[0]).toMatchObject({ bucket: "unread", led: "permission" });
+    expect(result.all[0]).toMatchObject({ bucket: "unread", led: "permission" });
     expect(result.counts).toEqual({ unread: 1, running: 0, inactive: 0 });
   });
 
@@ -145,7 +139,7 @@ describe("buckets and ordering", () => {
         limits,
         NOW,
       );
-      expect(result.rows[0]).toMatchObject({ bucket: "running", led: "running" });
+      expect(result.all[0]).toMatchObject({ bucket: "running", led: "running" });
       expect(result.counts).toEqual({ unread: 0, running: 1, inactive: 0 });
       expect(result.worstUnread).toBeNull();
     }
@@ -154,13 +148,13 @@ describe("buckets and ordering", () => {
   it("a running chat with a Later mark shows as running and is unread again when it stops", () => {
     const later = markUnread({}, "h1:a", ago(5 * MIN));
     const running = chat("a", { status: "running", startedAt: ago(1 * MIN) });
-    expect(buildTriage([running], later, limits, NOW).rows[0]?.bucket).toBe("running");
-    expect(buildTriage([{ ...running, status: "idle", startedAt: null }], later, limits, NOW).rows[0]?.bucket).toBe("unread");
+    expect(buildTriage([running], later, limits, NOW).all[0]?.bucket).toBe("running");
+    expect(buildTriage([{ ...running, status: "idle", startedAt: null }], later, limits, NOW).all[0]?.bucket).toBe("unread");
   });
 
   it("a chat that finishes its new turn is unread again, with the new time", () => {
     const stopped = chat("a", { attention: attention(1) });
-    expect(buildTriage([stopped], {}, limits, NOW).rows[0]).toMatchObject({ bucket: "unread", sortAt: ago(1 * MIN) });
+    expect(buildTriage([stopped], {}, limits, NOW).all[0]).toMatchObject({ bucket: "unread", sortAt: ago(1 * MIN) });
   });
 
   it("maps attention reasons to LEDs and reports the worst unread", () => {
@@ -174,7 +168,7 @@ describe("buckets and ordering", () => {
       limits,
       NOW,
     );
-    expect(result.rows.map((row) => row.led)).toEqual(["finished", "error", "finished"]);
+    expect(result.all.map((row) => row.led)).toEqual(["finished", "error", "finished"]);
     expect(result.worstUnread).toBe("error");
   });
 
@@ -190,7 +184,7 @@ describe("buckets and ordering", () => {
       limits,
       NOW,
     );
-    expect(result.rows.map((row) => chatKey(row.hostId, row.agentId))).toEqual(["h1:a", "h1:z", "h2:b"]);
+    expect(result.all.map((row) => chatKey(row.hostId, row.agentId))).toEqual(["h1:a", "h1:z", "h2:b"]);
   });
 
   it("falls back to updatedAt and startedAt when timestamps are missing", () => {
@@ -203,53 +197,8 @@ describe("buckets and ordering", () => {
       limits,
       NOW,
     );
-    expect(result.rows.find((row) => row.agentId === "fresh-idle")?.sortAt).toBe(ago(1 * MIN));
-    expect(result.rows.find((row) => row.agentId === "run")?.sortAt).toBe(ago(9 * MIN));
-  });
-});
-
-describe("caps", () => {
-  const many = [
-    ...Array.from({ length: 5 }, (_, i) => chat(`u${i}`, { attention: attention(100 - i) })),
-    ...Array.from({ length: 4 }, (_, i) => chat(`r${i}`, { status: "running", startedAt: ago((50 - i) * MIN) })),
-    ...Array.from({ length: 6 }, (_, i) => chat(`i${i}`, { lastUserMessageAt: ago((10 + i) * MIN) })),
-  ];
-
-  it("caps each bucket independently and reports hidden counts", () => {
-    const result = buildTriage(many, {}, limits, NOW);
-    expect(ids(result.rows)).toEqual(["u0", "u1", "u2", "r0", "r1", "i0", "i1"]);
-    expect(result.hidden).toEqual({ unread: 2, running: 2, inactive: 4 });
-    expect(result.counts).toEqual({ unread: 5, running: 4, inactive: 6 });
-    expect(result.all).toHaveLength(15);
-  });
-
-  it("keeps the oldest unread, so the newest unread is what gets hidden", () => {
-    const result = buildTriage(many, {}, limits, NOW);
-    expect(ids(result.rows.filter((row) => row.bucket === "unread"))).toEqual(["u0", "u1", "u2"]);
-  });
-
-  it("allows a zero inactive cap", () => {
-    const result = buildTriage(many, {}, { ...limits, maxInactive: 0 }, NOW);
-    expect(result.rows.some((row) => row.bucket === "inactive")).toBe(false);
-  });
-
-  it("allows a zero running cap and still counts the hidden running chats", () => {
-    const result = buildTriage(many, {}, { ...limits, maxRunning: 0 }, NOW);
-    expect(result.rows.some((row) => row.bucket === "running")).toBe(false);
-    expect(result.hidden.running).toBe(4);
-    expect(result.counts.running).toBe(4);
-  });
-
-  it("leaves chats older than the window out of the capped list but not out of all", () => {
-    const result = buildTriage(
-      [chat("old", { lastUserMessageAt: ago(20 * DAY) }), chat("new", { lastUserMessageAt: ago(1 * DAY) })],
-      {},
-      limits,
-      NOW,
-    );
-    expect(ids(result.rows)).toEqual(["new"]);
-    expect(ids(result.all)).toEqual(["new", "old"]);
-    expect(result.hidden.inactive).toBe(0);
+    expect(result.all.find((row) => row.agentId === "fresh-idle")?.sortAt).toBe(ago(1 * MIN));
+    expect(result.all.find((row) => row.agentId === "run")?.sortAt).toBe(ago(9 * MIN));
   });
 });
 
@@ -257,13 +206,13 @@ describe("overlay", () => {
   it("a dismissal newer than the attention makes the chat read", () => {
     const overlay: Overlay = { "h1:a": { dismissedAt: ago(1 * MIN) } };
     const result = buildTriage([chat("a", { attention: attention(5) })], overlay, limits, NOW);
-    expect(result.rows[0]?.bucket).toBe("inactive");
+    expect(result.all[0]?.bucket).toBe("inactive");
   });
 
   it("new attention after a dismissal makes the chat unread again", () => {
     const overlay: Overlay = { "h1:a": { dismissedAt: ago(10 * MIN) } };
     const result = buildTriage([chat("a", { attention: attention(2) })], overlay, limits, NOW);
-    expect(result.rows[0]?.bucket).toBe("unread");
+    expect(result.all[0]?.bucket).toBe("unread");
   });
 
   it("Later makes an idle chat unread and sorts it by the mark time", () => {
@@ -274,20 +223,20 @@ describe("overlay", () => {
       limits,
       NOW,
     );
-    expect(ids(result.rows)).toEqual(["native", "later"]);
-    expect(result.rows[1]).toMatchObject({ bucket: "unread", led: "finished" });
+    expect(ids(result.all)).toEqual(["native", "later"]);
+    expect(result.all[1]).toMatchObject({ bucket: "unread", led: "finished" });
   });
 
   it("opening after Later clears it", () => {
     const marked = markUnread({}, "h1:a", ago(5 * MIN));
     const opened = markRead(marked, ["h1:a"], ago(1 * MIN));
-    expect(buildTriage([chat("a")], opened, limits, NOW).rows[0]?.bucket).toBe("inactive");
+    expect(buildTriage([chat("a")], opened, limits, NOW).all[0]?.bucket).toBe("inactive");
   });
 
   it("Later keeps native attention's urgency colour and uses the older timestamp", () => {
     const overlay: Overlay = { "h1:a": { unreadAt: ago(1 * MIN) } };
     const result = buildTriage([chat("a", { attention: attention(30, "error") })], overlay, limits, NOW);
-    expect(result.rows[0]).toMatchObject({ led: "error", sortAt: ago(30 * MIN) });
+    expect(result.all[0]).toMatchObject({ led: "error", sortAt: ago(30 * MIN) });
   });
 
   it("an unread chat older than the expiry falls back to its status bucket", () => {
@@ -299,20 +248,20 @@ describe("overlay", () => {
     });
     const result = buildTriage([stale, staleRunning], {}, limits, NOW);
     expect(result.counts.unread).toBe(0);
-    expect(result.rows.find((row) => row.agentId === "stale-run")?.bucket).toBe("running");
+    expect(result.all.find((row) => row.agentId === "stale-run")?.bucket).toBe("running");
   });
 
   it("Later on a chat whose attention expired makes it unread again, and the old flag does not hide it", () => {
     const stale = chat("stale", { attention: attention(9 * 24 * 60) });
-    expect(buildTriage([stale], {}, limits, NOW).rows[0]?.bucket).toBe("inactive");
+    expect(buildTriage([stale], {}, limits, NOW).all[0]?.bucket).toBe("inactive");
     const later = markUnread({}, "h1:stale", ago(2 * MIN));
-    const row = buildTriage([stale], later, limits, NOW).rows[0];
+    const row = buildTriage([stale], later, limits, NOW).all[0];
     expect(row).toMatchObject({ bucket: "unread", sortAt: ago(2 * MIN) });
   });
 
   it("a Later mark expires like any other unread", () => {
     const later = markUnread({}, "h1:a", ago(8 * DAY));
-    expect(buildTriage([chat("a")], later, limits, NOW).rows[0]?.bucket).toBe("inactive");
+    expect(buildTriage([chat("a")], later, limits, NOW).all[0]?.bucket).toBe("inactive");
   });
 
   it("markRead covers every key given and keeps unrelated entries", () => {
@@ -417,14 +366,14 @@ describe("pinned chats", () => {
       limits,
       NOW,
     );
-    expect(ids(result.rows)).toEqual(["idle-pinned", "u", "r"]);
-    expect(result.rows[0]).toMatchObject({ pinned: true, bucket: "inactive", led: "idle" });
+    expect(ids(result.all)).toEqual(["idle-pinned", "u", "r"]);
+    expect(result.all[0]).toMatchObject({ pinned: true, bucket: "inactive", led: "idle" });
     expect(result.pinned).toBe(1);
   });
 
   it("a pinned unread chat is pinned and still unread", () => {
     const result = buildTriage([chat("a", { attention: { reason: "permission", at: ago(3) } })], pin("h1:a", 1), limits, NOW);
-    expect(result.rows[0]).toMatchObject({ pinned: true, bucket: "unread", led: "permission" });
+    expect(result.all[0]).toMatchObject({ pinned: true, bucket: "unread", led: "permission" });
     expect(result.counts.unread).toBe(1);
     expect(result.worstUnread).toBe("permission");
   });
@@ -441,16 +390,7 @@ describe("pinned chats", () => {
       limits,
       NOW,
     );
-    expect(ids(result.rows)).toEqual(["b", "c", "a"]);
-  });
-
-  it("does not count against the caps and ignores the inactive window", () => {
-    const old = chat("old", { lastUserMessageAt: ago(40 * DAY) });
-    const unreadChats = [1, 2, 3, 4].map((n) => chat(`u${n}`, { attention: attention(100 - n) }));
-    const result = buildTriage([old, ...unreadChats], { ...pin("h1:old", 2), ...pin("h1:u1", 1) }, limits, NOW);
-    expect(ids(result.rows)).toEqual(["u1", "old", "u2", "u3", "u4"]);
-    expect(result.hidden.unread).toBe(0);
-    expect(result.rows.filter((row) => row.bucket === "unread" && !row.pinned)).toHaveLength(3);
+    expect(ids(result.all)).toEqual(["b", "c", "a"]);
   });
 
   it("keeps pinned chats of each host together on top when grouped", () => {
@@ -461,7 +401,7 @@ describe("pinned chats", () => {
       NOW,
       { groupByHost: true, hostOrder: ["A", "B"] },
     );
-    expect(ids(result.rows)).toEqual(["a2", "a1", "b1"]);
+    expect(ids(result.all)).toEqual(["a2", "a1", "b1"]);
     expect(result.pinned).toBe(1);
   });
 
@@ -496,7 +436,7 @@ describe("an opened waiting chat stays in Needs you", () => {
 
   it("keeps its place with a grey light, without counting as unread", () => {
     const result = buildTriage(chats, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle", lastUserMessageAt: ago(10 * MIN) } });
-    expect(result.rows[0]).toMatchObject({ agentId: "a", bucket: "unread", led: "idle", sortAt: ago(5 * MIN) });
+    expect(result.all[0]).toMatchObject({ agentId: "a", bucket: "unread", led: "idle", sortAt: ago(5 * MIN) });
     expect(result.counts.unread).toBe(0);
     expect(result.worstUnread).toBeNull();
   });
@@ -504,13 +444,13 @@ describe("an opened waiting chat stays in Needs you", () => {
   it("moves on after a new message of yours, even once its turn has ended again", () => {
     const later = [chat("a", { lastUserMessageAt: ago(1 * MIN) }), chat("b")];
     const result = buildTriage(later, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle", lastUserMessageAt: ago(10 * MIN) } });
-    expect(result.rows.find((row) => row.agentId === "a")).toMatchObject({ bucket: "inactive", sortAt: ago(1 * MIN) });
+    expect(result.all.find((row) => row.agentId === "a")).toMatchObject({ bucket: "inactive", sortAt: ago(1 * MIN) });
   });
 
   it("moves on when its status changes", () => {
     const running = [chat("a", { status: "running", startedAt: ago(1 * MIN), attention: attention(5) })];
     const result = buildTriage(running, opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(5 * MIN), status: "idle", lastUserMessageAt: ago(10 * MIN) } });
-    expect(result.rows[0]).toMatchObject({ agentId: "a", bucket: "running", led: "running" });
+    expect(result.all[0]).toMatchObject({ agentId: "a", bucket: "running", led: "running" });
   });
 });
 
@@ -519,7 +459,7 @@ describe("pending questions and permissions", () => {
     const asking = chat("ask", { status: "running", startedAt: ago(3 * MIN), pendingPermissions: 2 });
     const opened: Overlay = { "h1:ask": { dismissedAt: ago(1 * MIN) } };
     const result = buildTriage([asking], opened, limits, NOW);
-    expect(result.rows[0]).toMatchObject({ bucket: "unread", led: "permission", sortAt: ago(3 * MIN) });
+    expect(result.all[0]).toMatchObject({ bucket: "unread", led: "permission", sortAt: ago(3 * MIN) });
     expect(result.counts.unread).toBe(1);
   });
 });
@@ -529,10 +469,10 @@ describe("released agents and failed turns", () => {
     const result = buildTriage(
       [chat("loaded"), chat("released", { status: "closed" }), chat("broke", { status: "closed", failed: true }), chat("err", { status: "error" })],
       {},
-      { ...limits, maxInactive: 10 },
+      limits,
       NOW,
     );
-    const flags = Object.fromEntries(result.rows.map((row) => [row.agentId, [row.released, row.failed]]));
+    const flags = Object.fromEntries(result.all.map((row) => [row.agentId, [row.released, row.failed]]));
     expect(flags).toEqual({ loaded: [false, false], released: [true, false], broke: [true, true], err: [false, true] });
   });
 });
@@ -542,21 +482,21 @@ describe("sub-agents that ask you something", () => {
     const parent = chat("p", { status: "running", startedAt: ago(10 * MIN) });
     const sub = chat("s", { status: "running", parentAgentId: "p", pendingPermissions: 1, attention: attention(2) });
     const result = buildTriage([parent, sub], {}, limits, NOW);
-    expect(ids(result.rows)).toEqual(["p"]);
-    expect(result.rows[0]).toMatchObject({ bucket: "unread", led: "permission", ownLed: "running", sortAt: ago(2 * MIN) });
-    expect(result.rows[0]?.children?.map((row) => [row.agentId, row.led])).toEqual([["s", "permission"]]);
+    expect(ids(result.all)).toEqual(["p"]);
+    expect(result.all[0]).toMatchObject({ bucket: "unread", led: "permission", ownLed: "running", sortAt: ago(2 * MIN) });
+    expect(result.all[0]?.children?.map((row) => [row.agentId, row.led])).toEqual([["s", "permission"]]);
     expect(result.counts.unread).toBe(1);
   });
 
   it("show a resting parent with its own light, not the question's", () => {
     const parent = chat("p", { status: "idle" });
     const sub = chat("s", { status: "running", parentAgentId: "p", pendingPermissions: 1, attention: attention(2) });
-    expect(buildTriage([parent, sub], {}, limits, NOW).rows[0]).toMatchObject({ led: "permission", ownLed: "idle" });
+    expect(buildTriage([parent, sub], {}, limits, NOW).all[0]).toMatchObject({ led: "permission", ownLed: "idle" });
   });
 
   it("stand on their own when the parent is not listed", () => {
     const sub = chat("s", { status: "running", parentAgentId: "gone", pendingPermissions: 1 });
-    expect(ids(buildTriage([sub], {}, limits, NOW).rows)).toEqual(["s"]);
+    expect(ids(buildTriage([sub], {}, limits, NOW).all)).toEqual(["s"]);
   });
 });
 
@@ -566,7 +506,7 @@ describe("a running chat that asked you", () => {
     const answered = chat("a", { status: "running", startedAt: ago(5 * MIN) });
     const opened: Overlay = { "h1:a": { dismissedAt: ago(1 * MIN) } };
     const result = buildTriage([answered], opened, limits, NOW, { linger: { key: "h1:a", sortAt: ago(3 * MIN), status: "running", lastUserMessageAt: ago(10 * MIN) } });
-    expect(result.rows[0]).toMatchObject({ agentId: "a", bucket: "running", led: "running" });
+    expect(result.all[0]).toMatchObject({ agentId: "a", bucket: "running", led: "running" });
     expect(result.counts.running).toBe(1);
   });
 });
@@ -576,20 +516,20 @@ describe("browsing the visit history", () => {
     const waiting = chat("a", { attention: attention(20), lastUserMessageAt: ago(30 * MIN) });
     const kept = keepUnread({}, "h1:a", ago(20 * MIN));
     const cleared = chat("a", { attention: null, lastUserMessageAt: ago(30 * MIN) });
-    const row = buildTriage([cleared], kept, limits, NOW).rows[0];
+    const row = buildTriage([cleared], kept, limits, NOW).all[0];
     expect(row?.bucket).toBe("unread");
-    expect(row?.sortAt).toBe(buildTriage([waiting], {}, limits, NOW).rows[0]?.sortAt);
+    expect(row?.sortAt).toBe(buildTriage([waiting], {}, limits, NOW).all[0]?.sortAt);
     expect(isLater(kept, "h1:a")).toBe(true);
     const read = markRead(kept, ["h1:a"], NOW);
-    expect(buildTriage([cleared], read, limits, NOW).rows[0]?.bucket).not.toBe("unread");
+    expect(buildTriage([cleared], read, limits, NOW).all[0]?.bucket).not.toBe("unread");
     expect(isLater(read, "h1:a")).toBe(false);
   });
 
   it("drops a kept-unread mark once you write in the chat, so its next turn shows its own time", () => {
     const kept = keepUnread({}, "h1:a", ago(4 * 24 * 60 * MIN));
     const later = chat("a", { lastUserMessageAt: ago(30 * MIN), attention: attention(5) });
-    expect(buildTriage([later], kept, limits, NOW).rows[0]).toMatchObject({ bucket: "unread", sortAt: ago(5 * MIN) });
-    expect(buildTriage([chat("a", { lastUserMessageAt: ago(30 * MIN), attention: null })], kept, limits, NOW).rows[0]?.bucket).toBe("inactive");
+    expect(buildTriage([later], kept, limits, NOW).all[0]).toMatchObject({ bucket: "unread", sortAt: ago(5 * MIN) });
+    expect(buildTriage([chat("a", { lastUserMessageAt: ago(30 * MIN), attention: null })], kept, limits, NOW).all[0]?.bucket).toBe("inactive");
   });
 });
 
@@ -598,12 +538,12 @@ describe("remind me", () => {
     const at = NOW + 60 * MIN;
     const snoozed = remindLater({}, "h1:a", at, NOW);
     const before = buildTriage([chat("a", { attention: attention(5) })], snoozed, limits, NOW);
-    expect(before.rows[0]).toMatchObject({ bucket: "inactive", remindAt: at });
+    expect(before.all[0]).toMatchObject({ bucket: "inactive", remindAt: at });
     const due = buildTriage([chat("a")], snoozed, limits, at + MIN);
-    expect(due.rows[0]).toMatchObject({ bucket: "unread", led: "finished", sortAt: at });
-    expect(due.rows[0]?.remindAt).toBeUndefined();
+    expect(due.all[0]).toMatchObject({ bucket: "unread", led: "finished", sortAt: at });
+    expect(due.all[0]?.remindAt).toBeUndefined();
     const readAgain = buildTriage([chat("a")], markRead(snoozed, ["h1:a"], at + 2 * MIN), limits, at + 3 * MIN);
-    expect(readAgain.rows[0]).toMatchObject({ bucket: "inactive" });
+    expect(readAgain.all[0]).toMatchObject({ bucket: "inactive" });
   });
 });
 
@@ -615,8 +555,8 @@ describe("hidden chats", () => {
     expect(quiet.all.filter((row) => row.parked).map((row) => row.agentId)).toEqual(["b", "a"]);
     expect(quiet.counts).toMatchObject({ unread: 0, running: 0 });
     const asks = buildTriage([chat("a", { attention: { reason: "permission", at: ago(1) } })], hidden, limits, NOW);
-    expect(asks.rows[0]).toMatchObject({ bucket: "unread", led: "permission" });
-    expect(asks.rows[0]?.parked).toBeUndefined();
+    expect(asks.all[0]).toMatchObject({ bucket: "unread", led: "permission" });
+    expect(asks.all[0]?.parked).toBeUndefined();
     expect(setHidden(hidden, "h1:a", false, NOW)["h1:a"]).toBeUndefined();
   });
 });

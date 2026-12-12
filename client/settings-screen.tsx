@@ -7,7 +7,7 @@ import type { RowToken } from "../shared/layout";
 import { pillsInOrder, type PillId, type Prefs } from "../shared/settings";
 import { IconButton, LayoutEditor, LayoutPreview, TooltipPreview } from "./layout-editor";
 import { DEFAULT_PREFS } from "./prefs";
-import { LIST_LIMITS, presetOptions, SectionEditor } from "./section-editor";
+import { presetOptions, SectionEditor } from "./section-editor";
 import { Dimmed, ResetTabButton, Segmented, TabBar } from "./settings-tabs";
 import { Slider } from "./slider";
 import { sameLayout } from "./row-layout";
@@ -53,9 +53,7 @@ const TABS: readonly { id: TabId; label: string }[] = [
 const RESET_KEYS: Record<Exclude<TabId, "version">, readonly (keyof Prefs)[]> = {
   list: [
     "layout",
-    "maxUnread",
     "unreadExpiryDays",
-    "inactiveWindowDays",
     "groupByHost",
     "groupHeadings",
     "sectionOrder",
@@ -194,16 +192,6 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
     ...(primary ? { backgroundColor: theme.colors.accent } : { borderWidth: 1, borderColor: theme.colors.border }),
     opacity: enabled ? 1 : 0.4,
   });
-  const numberSelect = (setting: (typeof LIST_LIMITS)[number]) => (
-    <SettingsSelect
-      key={setting.key}
-      label={setting.label}
-      hint={setting.hint}
-      value={String(prefs[setting.key])}
-      options={presetOptions(setting.presets, prefs[setting.key], setting.unit)}
-      onValueChange={(next) => change({ [setting.key]: Number(next) })}
-    />
-  );
   const resetButton = (keys: readonly (keyof Prefs)[], after?: () => void) => (
     <ResetTabButton
       theme={theme}
@@ -286,7 +274,15 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
         <SettingsCard>
           <SectionEditor theme={theme} compact={compact} prefs={prefs} onChange={change} />
         </SettingsCard>
-        <SettingsCard>{LIST_LIMITS.map(numberSelect)}</SettingsCard>
+        <SettingsCard>
+          <SettingsSelect
+            label="Needs you: expiry"
+            hint="Chats waiting longer than this count as inactive."
+            value={String(prefs.unreadExpiryDays)}
+            options={presetOptions([1, 3, 7, 14, 30], prefs.unreadExpiryDays, " days")}
+            onValueChange={(next) => change({ unreadExpiryDays: Number(next) })}
+          />
+        </SettingsCard>
       </SettingsSection>
 
       <SettingsSection title="By project">

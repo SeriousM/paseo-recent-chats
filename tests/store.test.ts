@@ -616,28 +616,28 @@ describe("view settings across hosts", () => {
     await settle();
     const writesBefore = [a.docs.prefs.writes.length, b.docs.prefs.writes.length];
     const changedAt = Date.now();
-    a.store.updatePrefs({ maxUnread: 8 });
-    a.store.updatePrefs({ maxInactive: 9 });
+    a.store.updatePrefs({ unreadExpiryDays: 8 });
+    a.store.updatePrefs({ tooltipTransparency: 9 });
     await vi.advanceTimersByTimeAsync(600);
     expect(a.docs.prefs.writes.length - (writesBefore[0] ?? 0)).toBe(1);
     expect(b.docs.prefs.writes.length - (writesBefore[1] ?? 0)).toBe(1);
-    expect(b.docs.prefs.writes.at(-1)).toMatchObject({ maxUnread: 8, maxInactive: 9, updatedAt: changedAt });
+    expect(b.docs.prefs.writes.at(-1)).toMatchObject({ unreadExpiryDays: 8, tooltipTransparency: 9, updatedAt: changedAt });
     a.store.dispose();
     b.store.dispose();
   });
 
   it("takes the most recently changed copy and brings the older one up to date", async () => {
     const a = fakeRpc();
-    a.docs.prefs.values = { ...DEFAULTS, maxUnread: 9, updatedAt: 100 };
+    a.docs.prefs.values = { ...DEFAULTS, unreadExpiryDays: 9, updatedAt: 100 };
     const b = fakeRpc();
-    b.docs.prefs.values = { ...DEFAULTS, maxUnread: 12, updatedAt: 200 };
+    b.docs.prefs.values = { ...DEFAULTS, unreadExpiryDays: 12, updatedAt: 200 };
     const first = storeOn("a", a);
     const second = storeOn("b", b);
     first.store.setHosts([host("a"), host("b")]);
     first.store.retain();
     await settle();
-    expect(first.store.getSnapshot().prefs.maxUnread).toBe(12);
-    expect(a.docs.prefs.values).toMatchObject({ maxUnread: 12, updatedAt: 200 });
+    expect(first.store.getSnapshot().prefs.unreadExpiryDays).toBe(12);
+    expect(a.docs.prefs.values).toMatchObject({ unreadExpiryDays: 12, updatedAt: 200 });
     expect(b.docs.prefs.writes).toEqual([]);
     first.store.dispose();
     second.store.dispose();
@@ -645,43 +645,43 @@ describe("view settings across hosts", () => {
 
   it("settles on this host's copy when no copy was changed yet, and stamps it so it reaches every host", async () => {
     const a = fakeRpc();
-    a.docs.prefs.values = { ...DEFAULTS, maxUnread: 9 };
+    a.docs.prefs.values = { ...DEFAULTS, unreadExpiryDays: 9 };
     const b = fakeRpc();
-    b.docs.prefs.values = { ...DEFAULTS, maxUnread: 12 };
+    b.docs.prefs.values = { ...DEFAULTS, unreadExpiryDays: 12 };
     const first = storeOn("a", a);
     const second = storeOn("b", b);
     first.store.setHosts([host("a"), host("b")]);
     first.store.retain();
     await settle();
-    expect(first.store.getSnapshot().prefs.maxUnread).toBe(9);
-    expect(b.docs.prefs.values).toMatchObject({ maxUnread: 9, updatedAt: 1 });
+    expect(first.store.getSnapshot().prefs.unreadExpiryDays).toBe(9);
+    expect(b.docs.prefs.values).toMatchObject({ unreadExpiryDays: 9, updatedAt: 1 });
     first.store.dispose();
     second.store.dispose();
   });
 
   it("moves the copy earlier versions kept on this device to the hosts, ahead of settled copies", async () => {
-    fake.device.raw = JSON.stringify({ ...DEFAULTS, maxRunning: 6 });
+    fake.device.raw = JSON.stringify({ ...DEFAULTS, tooltipTransparency: 6 });
     const a = fakeRpc();
-    a.docs.prefs.values = { ...DEFAULTS, maxRunning: 2, updatedAt: 1 };
+    a.docs.prefs.values = { ...DEFAULTS, tooltipTransparency: 2, updatedAt: 1 };
     const { store } = storeOn("a", a);
     store.setHosts([host("a")]);
     store.retain();
     await settle();
-    expect(store.getSnapshot().prefs.maxRunning).toBe(6);
-    expect(a.docs.prefs.values).toMatchObject({ maxRunning: 6, updatedAt: NOW });
+    expect(store.getSnapshot().prefs.tooltipTransparency).toBe(6);
+    expect(a.docs.prefs.values).toMatchObject({ tooltipTransparency: 6, updatedAt: NOW });
     expect(fake.device.raw).toBeNull();
     store.dispose();
   });
 
   it("drops the device copy when a host holds a change made since", async () => {
-    fake.device.raw = JSON.stringify({ ...DEFAULTS, maxRunning: 6 });
+    fake.device.raw = JSON.stringify({ ...DEFAULTS, tooltipTransparency: 6 });
     const a = fakeRpc();
-    a.docs.prefs.values = { ...DEFAULTS, maxRunning: 2, updatedAt: 500 };
+    a.docs.prefs.values = { ...DEFAULTS, tooltipTransparency: 2, updatedAt: 500 };
     const { store } = storeOn("a", a);
     store.setHosts([host("a")]);
     store.retain();
     await settle();
-    expect(store.getSnapshot().prefs.maxRunning).toBe(2);
+    expect(store.getSnapshot().prefs.tooltipTransparency).toBe(2);
     expect(fake.device.cleared).toBe(1);
     store.dispose();
   });
@@ -694,16 +694,16 @@ describe("view settings across hosts", () => {
       store.retain();
     }
     await settle();
-    a.store.updatePrefs({ maxUnread: 15 });
+    a.store.updatePrefs({ unreadExpiryDays: 15 });
     await vi.advanceTimersByTimeAsync(600);
-    expect(b.store.getSnapshot().prefs.maxUnread).toBe(15);
+    expect(b.store.getSnapshot().prefs.unreadExpiryDays).toBe(15);
     a.store.dispose();
     b.store.dispose();
   });
 
   it("does not store defaults when no host can be read, and adopts the hosts' settings later", async () => {
     const a = fakeRpc();
-    a.docs.prefs.values = { ...DEFAULTS, maxUnread: 9, updatedAt: 100 };
+    a.docs.prefs.values = { ...DEFAULTS, unreadExpiryDays: 9, updatedAt: 100 };
     a.docs.prefs.down = true;
     const { store } = storeOn("a", a);
     store.setHosts([host("a")]);
@@ -711,25 +711,25 @@ describe("view settings across hosts", () => {
     store.retain();
     await settle();
     expect(a.docs.prefs.writes).toEqual([]);
-    expect(store.getSnapshot().prefs.maxUnread).toBe(DEFAULTS.maxUnread);
+    expect(store.getSnapshot().prefs.unreadExpiryDays).toBe(DEFAULTS.unreadExpiryDays);
     a.docs.prefs.down = false;
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(store.getSnapshot().prefs.maxUnread).toBe(9);
+    expect(store.getSnapshot().prefs.unreadExpiryDays).toBe(9);
     store.dispose();
   });
 
   it("builds an edit made before any host could be read on the hosts' copy", async () => {
     const a = fakeRpc();
-    a.docs.prefs.values = { ...DEFAULTS, maxRunning: 7, updatedAt: 100 };
+    a.docs.prefs.values = { ...DEFAULTS, tooltipTransparency: 7, updatedAt: 100 };
     a.docs.prefs.down = true;
     const { store } = storeOn("a", a);
     store.setHosts([host("a")]);
     store.retain();
     await settle();
-    store.updatePrefs({ maxUnread: 11 });
+    store.updatePrefs({ unreadExpiryDays: 11 });
     a.docs.prefs.down = false;
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(a.docs.prefs.writes.at(-1)).toMatchObject({ maxUnread: 11, maxRunning: 7 });
+    expect(a.docs.prefs.writes.at(-1)).toMatchObject({ unreadExpiryDays: 11, tooltipTransparency: 7 });
     store.dispose();
   });
 
@@ -739,24 +739,24 @@ describe("view settings across hosts", () => {
     store.retain();
     await settle();
     docs.prefs.revision += 1;
-    store.updatePrefs({ maxUnread: 8 });
+    store.updatePrefs({ unreadExpiryDays: 8 });
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(docs.prefs.writes.at(-1)).toMatchObject({ maxUnread: 8 });
+    expect(docs.prefs.writes.at(-1)).toMatchObject({ unreadExpiryDays: 8 });
     expect(store.getSnapshot().errors).toEqual([]);
     store.dispose();
   });
 
   it("leaves a stored copy that cannot be read alone until the user changes something", async () => {
     const a = fakeRpc();
-    a.docs.prefs.values = { maxUnread: 0 };
+    a.docs.prefs.values = { unreadExpiryDays: 0 };
     const { store } = storeOn("a", a);
     store.setHosts([host("a")]);
     store.retain();
     await settle();
     expect(a.docs.prefs.writes).toEqual([]);
-    store.updatePrefs({ maxUnread: 12 });
+    store.updatePrefs({ unreadExpiryDays: 12 });
     await vi.advanceTimersByTimeAsync(600);
-    expect(a.docs.prefs.writes.at(-1)).toMatchObject({ maxUnread: 12 });
+    expect(a.docs.prefs.writes.at(-1)).toMatchObject({ unreadExpiryDays: 12 });
     store.dispose();
   });
 });
