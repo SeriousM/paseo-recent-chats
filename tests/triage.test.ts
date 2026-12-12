@@ -573,9 +573,9 @@ describe("a running chat that asked you", () => {
 
 describe("browsing the visit history", () => {
   it("keeps a chat unread at its place after Paseo clears its attention, until it is marked read", () => {
-    const waiting = chat("a", { attention: attention(20) });
+    const waiting = chat("a", { attention: attention(20), lastUserMessageAt: ago(30 * MIN) });
     const kept = keepUnread({}, "h1:a", ago(20 * MIN));
-    const cleared = chat("a", { attention: null });
+    const cleared = chat("a", { attention: null, lastUserMessageAt: ago(30 * MIN) });
     const row = buildTriage([cleared], kept, limits, NOW).rows[0];
     expect(row?.bucket).toBe("unread");
     expect(row?.sortAt).toBe(buildTriage([waiting], {}, limits, NOW).rows[0]?.sortAt);
@@ -583,6 +583,13 @@ describe("browsing the visit history", () => {
     const read = markRead(kept, ["h1:a"], NOW);
     expect(buildTriage([cleared], read, limits, NOW).rows[0]?.bucket).not.toBe("unread");
     expect(isLater(read, "h1:a")).toBe(false);
+  });
+
+  it("drops a kept-unread mark once you write in the chat, so its next turn shows its own time", () => {
+    const kept = keepUnread({}, "h1:a", ago(4 * 24 * 60 * MIN));
+    const later = chat("a", { lastUserMessageAt: ago(30 * MIN), attention: attention(5) });
+    expect(buildTriage([later], kept, limits, NOW).rows[0]).toMatchObject({ bucket: "unread", sortAt: ago(5 * MIN) });
+    expect(buildTriage([chat("a", { lastUserMessageAt: ago(30 * MIN), attention: null })], kept, limits, NOW).rows[0]?.bucket).toBe("inactive");
   });
 });
 
