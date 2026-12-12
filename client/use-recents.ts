@@ -1,8 +1,8 @@
 import { useHosts } from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { getStore } from "./runtime";
-import type { RecentsStore, StoreSnapshot } from "./store";
-import { buildTriage, type TriageLimits, type TriageResult, type TriageRow } from "./triage";
+import { isSubAgent, type RecentsStore, type StoreSnapshot } from "./store";
+import { buildTriage, keyHost, type TriageLimits, type TriageResult, type TriageRow } from "./triage";
 import { followOpenChat, holdOpened, useLinger } from "./linger";
 import { useOpenChat } from "./open-chat";
 import type { Prefs } from "../shared/settings";
@@ -41,7 +41,8 @@ export function useRecents(): Recents {
   const openKey = useOpenChat();
   useEffect(() => {
     followOpenChat(openKey);
-    if (openKey) recordOpenChat(openKey);
+    // Sub-agents stay out of back and forward: they are reached through their parent.
+    if (openKey && !isSubAgent(keyHost(openKey), openKey.slice(openKey.indexOf(":") + 1))) recordOpenChat(openKey);
   }, [openKey]);
   const result = useMemo(
     () =>

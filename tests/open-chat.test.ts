@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@getpaseo/plugin/client", () => ({ useHosts: () => [] }));
+vi.mock("../client/store", () => ({ isSubAgent: () => false }));
 
 import { GO_SCREEN_ID, limitsOf, openChat } from "../client/use-recents";
 import { browsedChat, endBrowsing } from "../client/browse";
