@@ -310,14 +310,12 @@ export function RecentPanel({
     excludeFromWindowDrag(area.current);
     return attachWheelScroll(scroll.current, area.current);
   }, []);
-  // Triage: every matching chat while searching; every chat when there is no full list to show the rest.
-  // A tab other than All lists only its section.
+  // Every matching chat while searching; otherwise every chat of the tab, with no section caps or inactive window.
   const rows = useMemo(() => {
     if (searching) return result.all.filter((row) => scoreRow(searchText, row) !== null);
-    if (projects) return result.all;
-    const base = onShowAll ? result.rows : result.all;
-    return tab === "all" ? (onShowAll ? undefined : base) : base.filter((row) => inTab(row, tab));
-  }, [searching, searchText, result, onShowAll, projects, tab]);
+    if (projects || tab === "all") return result.all;
+    return result.all.filter((row) => inTab(row, tab));
+  }, [searching, searchText, result, projects, tab]);
   const open = (row: TriageRow) => {
     setQuery("");
     setChosen(null);
