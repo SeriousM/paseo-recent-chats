@@ -162,8 +162,12 @@ function unreadState(
   const cutoff = now - limits.unreadExpiryDays * DAY_MS;
   const fresh = (at: number) => at > dismissedAt && at >= cutoff;
   const native = chat.attention && fresh(chat.attention.at) ? chat.attention : null;
-  const laterAt = entry?.unreadAt !== undefined && fresh(entry.unreadAt) ? entry.unreadAt : null;
-  const remindAt = entry?.remindAt !== undefined && entry.remindAt <= now && entry.remindAt > dismissedAt ? entry.remindAt : null;
+  // Writing in a chat reads it: a Later or kept-unread mark from before your last message is spent. Phones have
+  // no other sign of acting in a chat, so a chat kept unread when opened there would otherwise keep that old
+  // time on every later turn.
+  const wrote = chat.lastUserMessageAt ?? 0;
+  const laterAt = entry?.unreadAt !== undefined && fresh(entry.unreadAt) && entry.unreadAt > wrote ? entry.unreadAt : null;
+  const remindAt = entry?.remindAt !== undefined && entry.remindAt <= now && entry.remindAt > Math.max(dismissedAt, wrote) ? entry.remindAt : null;
   const manualAt = laterAt === null ? remindAt : remindAt === null ? laterAt : Math.min(laterAt, remindAt);
   if (!native && manualAt === null) return null;
   const sortAt = Math.min(native ? native.at : Infinity, manualAt ?? Infinity);
