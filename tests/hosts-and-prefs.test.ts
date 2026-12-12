@@ -12,10 +12,6 @@ const MIN = 60_000;
 const ago = (minutes: number) => NOW - minutes * MIN;
 
 const limits: TriageLimits = {
-  maxUnread: 2,
-  maxRunning: 1,
-  maxInactive: 1,
-  inactiveWindowDays: 14,
   unreadExpiryDays: 7,
 };
 
@@ -55,20 +51,12 @@ describe("grouping by host", () => {
 
   it("keeps each host's chats together, in the given host order, with the usual order inside", () => {
     const result = buildTriage(chats, {}, limits, NOW, { groupByHost: true, hostOrder: ["b", "a"] });
-    expect(ids(result.rows)).toEqual(["b-old", "b-run", "a-old", "a-mid", "a-idle"]);
+    expect(ids(result.all)).toEqual(["b-old", "b-run", "a-old", "a-mid", "a-new", "a-idle"]);
   });
 
-  it("applies the caps per host and adds up what is hidden", () => {
+  it("adds up the counts of every host", () => {
     const result = buildTriage(chats, {}, limits, NOW, { groupByHost: true, hostOrder: ["a", "b"] });
-    expect(ids(result.rows.filter((row) => row.hostId === "a"))).toEqual(["a-old", "a-mid", "a-idle"]);
-    expect(result.hidden).toEqual({ unread: 1, running: 0, inactive: 0 });
     expect(result.counts).toEqual({ unread: 4, running: 1, inactive: 1 });
-  });
-
-  it("without grouping the cap is global and rows are mixed across hosts", () => {
-    const result = buildTriage(chats, {}, limits, NOW);
-    expect(ids(result.rows)).toEqual(["b-old", "a-old", "b-run", "a-idle"]);
-    expect(result.hidden.unread).toBe(2);
   });
 
   it("orders hosts missing from the host order after the listed ones, by label", () => {
@@ -98,7 +86,7 @@ describe("grouping by host", () => {
 
   it("gives an empty result for no chats", () => {
     const result = buildTriage([], {}, limits, NOW, { groupByHost: true });
-    expect(result.rows).toEqual([]);
+    expect(result.all).toEqual([]);
     expect(result.worstUnread).toBeNull();
   });
 });
@@ -109,14 +97,14 @@ describe("stored preferences", () => {
   });
 
   it("round-trips through JSON", () => {
-    const changed = { ...DEFAULT_PREFS, groupByHost: true, maxUnread: 9 };
+    const changed = { ...DEFAULT_PREFS, groupByHost: true, unreadExpiryDays: 9 };
     expect(parseStoredPrefs(JSON.stringify(changed))).toEqual(changed);
   });
 
   it("fills fields an older version did not have", () => {
-    const old = JSON.stringify({ maxUnread: 8, layout: [{ id: "title", enabled: true, line: 1, maxChars: 0 }] });
+    const old = JSON.stringify({ unreadExpiryDays: 8, layout: [{ id: "title", enabled: true, line: 1, maxChars: 0 }] });
     const parsed = parseStoredPrefs(old);
-    expect(parsed?.maxUnread).toBe(8);
+    expect(parsed?.unreadExpiryDays).toBe(8);
     expect(parsed?.groupByHost).toBe(false);
     // Missing row items are added switched off, except the reply, which shows on its own new last line.
     expect(parsed?.layout.map((token) => token.id)).toEqual(["title", "host", "led", "project", "workspace", "branch", "agent", "age", "reply"]);
@@ -127,7 +115,7 @@ describe("stored preferences", () => {
     expect(parseStoredPrefs(null)).toBeNull();
     expect(parseStoredPrefs("")).toBeNull();
     expect(parseStoredPrefs("{not json")).toBeNull();
-    expect(parseStoredPrefs(JSON.stringify({ maxUnread: 0 }))).toBeNull();
+    expect(parseStoredPrefs(JSON.stringify({ unreadExpiryDays: 0 }))).toBeNull();
     expect(parseStoredPrefs(JSON.stringify({ groupByHost: "a" }))).toBeNull();
   });
 });

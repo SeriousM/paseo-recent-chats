@@ -9,7 +9,7 @@ import { ProjectHeading } from "./project-groups";
 import { InboxCard } from "./inbox-actions";
 import { columnChars, phoneLines, shownNext, tokenMono, tokenText, tokenValue, visibleLines } from "./row-layout";
 import { openPluginSettings } from "./runtime";
-import type { Bucket, Led, TriageResult, TriageRow } from "./triage";
+import type { Led, TriageResult, TriageRow } from "./triage";
 import type { RowToken, RowTokenId } from "../shared/layout";
 import type { StoreSnapshot } from "./store";
 import { hostGroupKey, sectionGroupKey, toggleCollapsed, useCollapsed } from "./collapsed";
@@ -1379,10 +1379,10 @@ export interface TriageListProps {
   onRename(key: string, title: string): Promise<void>;
   /** The caller shows the host filter itself (the sidebar puts it above its search box). */
   hideHostFilter?: boolean;
-  /** Present when the list is capped; shows the hidden-count chips and the all-chats link. */
+  /** Shows the All chats link, which opens the full list screen. */
   onShowAll?: () => void;
   /**
-   * Where the footer (hidden-count chips, Mark all read, All chats) goes. "first": popups scroll as one
+   * Where the footer (Mark all read, All chats) goes. "first": popups scroll as one
    * unit, so a footer at the end would be cut off below the fold. "none"/"only": the caller renders the
    * footer as a second TriageList outside its scroll area, so it stays at the bottom.
    */
@@ -1454,7 +1454,7 @@ export function TriageList({
   // Alt+J on a chat past a section's limit: it is listed too, until the next Alt+J.
   const revealed = reveal?.key ?? null;
   const shown = useMemo(() => {
-    const base = rows ?? result.rows;
+    const base = rows ?? result.all;
     const extra = [renaming, revealed].filter(
       (key): key is string => key !== null && !base.some((row) => row.key === key) && result.all.some((row) => row.key === key),
     );
@@ -1511,43 +1511,14 @@ export function TriageList({
         borderTopWidth: 1,
         borderTopColor: theme.colors.border,
       },
-      chip: {
-        flexDirection: "row" as const,
-        alignItems: "center" as const,
-        gap: 6,
-        minHeight: compact ? 36 : 24,
-        paddingHorizontal: 10,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-      },
-      chipText: { fontSize: fs(12), color: theme.colors.foreground },
       link: { fontSize: fs(12), color: theme.colors.accent, paddingVertical: compact ? 10 : 4, paddingHorizontal: 4 },
     }),
     [theme, compact, fs],
   );
 
-  const chips: { bucket: Bucket; led: Led; text: string }[] = [];
-  // The hidden-count chips only where the capped rows are shown.
-  if (onShowAll && !rows) {
-    if (result.hidden.unread)
-      chips.push({ bucket: "unread", led: result.worstUnread ?? "finished", text: `+${result.hidden.unread} unread` });
-    if (result.hidden.running)
-      chips.push({ bucket: "running", led: "running", text: `+${result.hidden.running} running` });
-    if (result.hidden.inactive)
-      chips.push({ bucket: "inactive", led: "idle", text: `+${result.hidden.inactive} older` });
-  }
-
   // Without a full list to open (the 0.16 sidebar view lists every chat itself) only Mark all read remains.
   const footerNode = !searching && (onShowAll || result.counts.unread > 0) ? (
     <View style={styles.footer}>
-      {chips.map((chip) => (
-        <Pressable key={chip.bucket} accessibilityRole="button" onPress={onShowAll} style={styles.chip}>
-          <LedDot led={chip.led} theme={theme} size={10} />
-          <Text style={styles.chipText}>{chip.text}</Text>
-        </Pressable>
-      ))}
       {result.counts.unread > 0 ? (
         <Pressable
           accessibilityRole="button"

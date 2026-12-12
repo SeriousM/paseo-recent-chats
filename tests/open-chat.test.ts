@@ -3,11 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@getpaseo/plugin/client", () => ({ useHosts: () => [] }));
 vi.mock("../client/store", () => ({ isSubAgent: () => false }));
 
-import { GO_SCREEN_ID, limitsOf, openChat } from "../client/use-recents";
+import { GO_SCREEN_ID, openChat } from "../client/use-recents";
 import { browsedChat, endBrowsing } from "../client/browse";
 import type { RecentsStore } from "../client/store";
 import type { TriageRow } from "../client/triage";
-import { prefsSettings } from "../shared/settings";
 
 const row = { key: "h:a", hostId: "h", agentId: "a", bucket: "unread", led: "finished", sortAt: 1000 } as TriageRow;
 
@@ -50,12 +49,5 @@ describe("openChat", () => {
     openChat(s, row, {});
     expect(keepUnread).not.toHaveBeenCalled();
     expect(browsedChat()).toBeNull();
-  });
-});
-
-describe("limitsOf", () => {
-  it("takes the caps and windows from the preferences", () => {
-    const prefs = { ...prefsSettings.schema.parse({}), maxUnread: 2, maxRunning: 0, maxInactive: 5, inactiveWindowDays: 3, unreadExpiryDays: 1 };
-    expect(limitsOf(prefs)).toEqual({ maxUnread: 2, maxRunning: 0, maxInactive: 5, inactiveWindowDays: 3, unreadExpiryDays: 1 });
   });
 });

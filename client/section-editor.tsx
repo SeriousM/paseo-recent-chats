@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, SettingsSelect } from "@getpaseo/plugin/client/ui";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { useMemo, useRef, useState, type ReactElement } from "react";
 import { PanResponder, Pressable, Text, View, type ViewStyle } from "react-native";
 import type { Section } from "../shared/sections";
@@ -22,50 +22,6 @@ const SORT_HINTS: Record<Section, string> = {
   running: "By when its turn started.",
   inactive: "By its last message.",
 };
-
-type NumericPref = "maxUnread" | "maxRunning" | "maxInactive" | "inactiveWindowDays" | "unreadExpiryDays";
-
-export interface NumericSetting {
-  key: NumericPref;
-  label: string;
-  hint: string;
-  presets: readonly number[];
-  unit?: string;
-}
-
-/** The size settings of each section, shown under it. Settings for the whole list are in LIST_LIMITS. */
-const SIZE_SETTINGS: Record<Section, readonly NumericSetting[]> = {
-  pinned: [],
-  unread: [],
-  running: [
-    { key: "maxRunning", label: "Chats shown", hint: "0 hides them (the +N chip still counts them).", presets: [0, 1, 2, 3, 4, 5, 8, 10] },
-  ],
-  inactive: [{ key: "maxInactive", label: "Chats shown", hint: "0 hides them.", presets: [0, 2, 3, 4, 5, 8, 10, 15] }],
-};
-
-/** Which chats the list holds and how many Needs you shows; shown once. */
-export const LIST_LIMITS: readonly NumericSetting[] = [
-  {
-    key: "maxUnread",
-    label: "Needs you: chats shown",
-    hint: "The rest appear as a +N chip (per host when grouped by host).",
-    presets: [3, 4, 5, 6, 8, 10, 15, 20],
-  },
-  {
-    key: "unreadExpiryDays",
-    label: "Needs you: expiry",
-    hint: "Chats waiting longer than this count as inactive.",
-    presets: [1, 3, 7, 14, 30],
-    unit: " days",
-  },
-  {
-    key: "inactiveWindowDays",
-    label: "Inactive window",
-    hint: "Older chats stay out of the Inactive section; pinned ones always stay. Search and the project grouping still list them.",
-    presets: [3, 7, 14, 30, 90],
-    unit: " days",
-  },
-];
 
 // Web-only styles that keep a drag from selecting text or scrolling a touch screen.
 const NO_SELECT_NO_SCROLL = { touchAction: "none", userSelect: "none", cursor: "grab" } as unknown as ViewStyle;
@@ -268,16 +224,6 @@ function SectionBlock({
         <IconButton theme={theme} compact={compact} label={`Move ${LABELS[section]} up`} icon="ChevronUp" disabled={isFirst} onPress={() => onMove(-1)} />
         <IconButton theme={theme} compact={compact} label={`Move ${LABELS[section]} down`} icon="ChevronDown" disabled={isLast} onPress={() => onMove(1)} />
       </View>
-      {SIZE_SETTINGS[section].map((setting) => (
-        <SettingsSelect
-          key={setting.key}
-          label={setting.label}
-          hint={setting.hint}
-          value={String(prefs[setting.key])}
-          options={presetOptions(setting.presets, prefs[setting.key], setting.unit)}
-          onValueChange={(next) => onChange({ [setting.key]: Number(next) })}
-        />
-      ))}
     </View>
   );
 }
