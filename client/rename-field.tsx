@@ -52,12 +52,16 @@ export function RenameField({
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
   useEffect(() => onEscapeKey(input.current, () => latestClose.current()), []);
+  // A ref as well as state: the keyboard's Done blurs the field right after submitting, before `saving`
+  // is rendered, and that blur must not close the field (an error would never show).
+  const savingNow = useRef(false);
   const save = async () => {
-    if (saving) return;
+    if (savingNow.current) return;
     if (!title || title === initial) {
       onClose();
       return;
     }
+    savingNow.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -65,6 +69,7 @@ export function RenameField({
       onClose();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
+      savingNow.current = false;
       setSaving(false);
     }
   };
@@ -88,7 +93,7 @@ export function RenameField({
             if (event.nativeEvent.key === "Escape") onClose();
           }}
           onBlur={() => {
-            if (armed.current && !pressingButton.current && !saving) onClose();
+            if (armed.current && !pressingButton.current && !savingNow.current) onClose();
           }}
           style={{
             flex: 1,

@@ -60,7 +60,7 @@ function TriageScreen({ theme, layout, navigation, params }: PluginScreenProps) 
   );
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.bar}>
           <View style={{ flex: 1 }}>
             <SearchBox
