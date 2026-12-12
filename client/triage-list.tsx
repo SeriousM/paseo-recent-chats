@@ -1529,7 +1529,8 @@ export function TriageList({
   );
 
   const chips: { bucket: Bucket; led: Led; text: string }[] = [];
-  if (onShowAll) {
+  // The hidden-count chips only where the capped rows are shown.
+  if (onShowAll && !rows) {
     if (result.hidden.unread)
       chips.push({ bucket: "unread", led: result.worstUnread ?? "finished", text: `+${result.hidden.unread} unread` });
     if (result.hidden.running)
