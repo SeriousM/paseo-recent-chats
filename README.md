@@ -37,7 +37,7 @@ The settings screen, where every row item can be shown, reordered, split over li
 - A chevron on the Pinned, Running and Inactive headings, and on each host heading when grouped by host, folds that group away until you unfold it or restart the app.
 - The chat open on screen is highlighted in every list. Plugins are not told which chat is open, so this works while the Inbox or Later pill is shown in its composer.
 - A ⋮ menu on every chat (right-click or long press open it too): open, new workspace, rename, pin, mark read or unread,
-  reload a chat's session, copy path, branch, name or title, archive. Renames are saved on the item's host,
+  reload a chat's session, copy path, branch, name, title or agent id, archive. Renames are saved on the item's host,
   so that host needs a current Recent Chats. Opening workspaces and starting a new workspace need the
   Paseo 0.16 sidebar view.
 - Opening a waiting chat leaves it in Needs you with a grey light until another chat is open or its state changes, so the list does not jump under the pointer.

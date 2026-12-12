@@ -785,6 +785,7 @@ function ChatRow({
                 onPress: () => store.reloadChat(row.key),
               },
               copyText ? { label: "Copy title", icon: "Copy", onPress: () => copyText?.(title) } : null,
+              copyText ? { label: "Copy agent id", icon: "FingerprintPattern", onPress: () => copyText?.(row.agentId) } : null,
             ],
             [
               {
