@@ -424,6 +424,7 @@ export function RecentPanel({
       <ScrollView
         ref={scroll}
         nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         style={listHeight === undefined ? { flex: 1 } : { height: listHeight }}
       >

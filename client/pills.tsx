@@ -271,7 +271,12 @@ function createInboxContent(client: PluginClientContext) {
             onToggleGroupByHost={() => store.updatePrefs({ groupByHost: !snapshot.prefs.groupByHost })}
           />
         ) : null}
-        <ScrollView style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 6 }} nestedScrollEnabled>
+        <ScrollView
+          style={{ flexShrink: 1, minHeight: 0 }}
+          contentContainerStyle={{ paddingBottom: 6 }}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+        >
         <TriageList
           hideHostFilter
           theme={theme}
