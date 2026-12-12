@@ -174,6 +174,9 @@ export const knownAgentIds = (hostId: string, limit = Infinity): string[] =>
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     .slice(0, limit)
     .map((agent) => agent.id);
+/** True when the chat is a sub-agent, as its host was last loaded by any copy of the plugin. */
+export const isSubAgent = (hostId: string, agentId: string): boolean =>
+  isDelegated(hostCache().get(hostId)?.agents.find((agent) => agent.id === agentId)?.labels);
 const RECONCILE_MS = 15_000;
 /**
  * Another device's change shows up here within this time. Only while a surface is mounted and the app is in

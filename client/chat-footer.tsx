@@ -13,6 +13,7 @@ import { HistoryStore } from "./history-store";
 import { directOpener } from "./navigation";
 import { reportOpenChat } from "./open-chat";
 import { getStore } from "./runtime";
+import { isSubAgent } from "./store";
 import { watchShown } from "./web";
 import { currentTerminals, isTerminalKey } from "./terminals";
 import { chatKey } from "./triage";
@@ -21,7 +22,11 @@ import { isEntryGone, openChatByKey, useRecents, type OpenTarget } from "./use-r
 function ChatFooter({ theme, host, agentId, openScreen }: PluginChatFooterItemProps) {
   const key = chatKey(host.id, agentId);
   const node = useRef<View>(null);
-  const shown = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().prefs.showHistoryBar);
+  // No bar on sub-agents: they are not in the list, so back and forward from them goes nowhere useful.
+  const shown = useSyncExternalStore(
+    getStore().subscribe,
+    () => getStore().getSnapshot().prefs.showHistoryBar && !isSubAgent(host.id, agentId),
+  );
   // Desktop keeps earlier tabs mounted: a hidden footer (no size) does not count as the open chat.
   useEffect(() => {
     const report = reportOpenChat(key);
