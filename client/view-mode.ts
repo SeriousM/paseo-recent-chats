@@ -6,11 +6,11 @@ import { useSyncExternalStore } from "react";
 import { readDeviceValue, writeDeviceValue } from "./web";
 
 // The global key changes with the shape: after an update, the app may still hold the previous shape under the old key.
-const KEY = "__paseoRecentChats.viewMode.v3";
+const KEY = "__paseoRecentChats.viewMode.v4";
 const STORAGE_KEY = "paseo-recent-chats:view-mode:v2";
 
-/** The Triage tabs: every section in one scroll, or one section. */
-export const TABS = ["all", "unread", "running", "inactive", "pinned"] as const;
+/** The Triage tabs: every section in one scroll, the chats you had open (most recent first), or one section. */
+export const TABS = ["all", "recent", "unread", "running", "inactive"] as const;
 export type Tab = (typeof TABS)[number];
 
 export interface ViewMode {
@@ -18,9 +18,11 @@ export interface ViewMode {
   view: "triage" | "projects";
   /** The Triage tab shown, kept from the last time. */
   tab: Tab;
+  /** Every view lists only the pinned chats. */
+  pinnedOnly: boolean;
 }
 
-const DEFAULTS: ViewMode = { view: "triage", tab: "all" };
+const DEFAULTS: ViewMode = { view: "triage", tab: "all", pinnedOnly: false };
 
 interface Shared {
   value: ViewMode;
@@ -33,10 +35,11 @@ function load(): ViewMode {
     if (!raw) return DEFAULTS;
     const stored: unknown = JSON.parse(raw);
     if (typeof stored !== "object" || stored === null) return DEFAULTS;
-    const { view, tab } = stored as Record<string, unknown>;
+    const { view, tab, pinnedOnly } = stored as Record<string, unknown>;
     return {
       view: view === "projects" ? "projects" : "triage",
       tab: TABS.find((candidate) => candidate === tab) ?? DEFAULTS.tab,
+      pinnedOnly: pinnedOnly === true,
     };
   } catch {
     return DEFAULTS;

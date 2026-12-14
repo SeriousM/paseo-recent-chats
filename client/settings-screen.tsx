@@ -16,7 +16,8 @@ import { updateViewMode, useViewMode } from "./view-mode";
 import { ChatPreview } from "./chat-preview";
 import { CatchUpModelPicker } from "./model-picker";
 import { PREVIEW_ROWS } from "./preview-data";
-import { inTab, ListTabs } from "./recent-panel";
+import { ListTabs } from "./recent-panel";
+import { pinnedFilter, tabRows } from "./tabs";
 import type { UpdateCheck } from "./store";
 import { getSidebarSwitch } from "./runtime";
 import { SIDEBAR_VIEW_ID } from "./sidebar-view";
@@ -620,17 +621,20 @@ export function SettingsScreen({ theme, layout: screen }: PluginSurfaceProps) {
   );
 
   const byProject = mode.view === "projects";
+  // The sample chats stand in for the back and forward history too: Recent lists them in their order.
+  const previewRows = pinnedFilter(PREVIEW_ROWS, mode.pinnedOnly);
+  const previewHistory = PREVIEW_ROWS.map((row) => row.key).reverse();
   const previewContent =
     tab === "list" ? (
       <>
-        {byProject ? null : <ListTabs theme={theme} compact={previewCompact} rows={PREVIEW_ROWS} tab={mode.tab} />}
+        {byProject ? null : <ListTabs theme={theme} compact={previewCompact} rows={previewRows} history={previewHistory} tab={mode.tab} />}
         <LayoutPreview
           theme={theme}
           compact={previewCompact}
           layout={draft}
-          groupByHost={prefs.groupByHost}
+          groupByHost={prefs.groupByHost && (byProject || mode.tab !== "recent")}
           byProject={byProject}
-          rows={byProject || mode.tab === "all" ? undefined : PREVIEW_ROWS.filter((row) => inTab(row, mode.tab))}
+          rows={tabRows(previewRows, byProject ? "all" : mode.tab, previewHistory)}
         />
         {prefs.showTooltip ? <TooltipPreview theme={theme} transparency={prefs.tooltipTransparency} /> : null}
       </>

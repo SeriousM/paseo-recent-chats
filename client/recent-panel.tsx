@@ -17,21 +17,14 @@ import type { TriageRow } from "./triage";
 import { CardLayer, HostFilter, ledColor, TriageList, type TriageListProps } from "./triage-list";
 import { isEntryGone, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { TABS, updateViewMode, useViewMode, type Tab } from "./view-mode";
+import { pinnedFilter, tabCounts, tabOf, tabRows } from "./tabs";
 import { useRevealRequest } from "./reveal";
 import { attachWheelScroll, excludeFromWindowDrag, isAwayFromChats, openPaseoProjectPicker } from "./web";
 import { useTouchInput } from "./input";
 import { TerminalSearchList } from "./terminal-rows";
 import { TerminalFeed } from "./terminals";
 
-const TAB_LABELS: Record<Tab, string> = { all: "All", unread: "Needs you", running: "Running", inactive: "Inactive", pinned: "Pinned" };
-
-/** The Triage tab a row is listed under (besides All): Hidden chats go with Inactive. */
-export const tabOf = (row: TriageRow): Exclude<Tab, "all"> => (row.parked ? "inactive" : row.pinned ? "pinned" : row.bucket);
-
-/** Whether a tab lists the row: its own tab, and Needs you and Running also list the pinned chats in them. */
-export const inTab = (row: TriageRow, tab: Tab): boolean =>
-  tab === "all" ||
-  tabOf(row) === tab || ((tab === "unread" || tab === "running") && row.pinned && !row.parked && row.bucket === tab);
+const TAB_LABELS: Record<Tab, string> = { all: "All", recent: "Recent", unread: "Needs you", running: "Running", inactive: "Inactive" };
 
 /** The view switch (chats or projects), hosts, search, new project and settings, then `extra`. */
 function ViewModeBar({
@@ -76,6 +69,7 @@ function ViewModeBar({
   });
   const tone = (on: boolean) => (on ? theme.colors.foreground : theme.colors.foregroundMuted);
   const projects = mode.view === "projects";
+  const pinnedOnly = mode.pinnedOnly;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4 }}>
       <Pressable
@@ -86,6 +80,15 @@ function ViewModeBar({
         style={toggle(projects)}
       >
         <Icon name="FolderTree" size={14} color={projects ? theme.colors.accent : tone(false)} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel="List only the pinned chats"
+        accessibilityState={{ checked: pinnedOnly }}
+        onPress={() => updateViewMode({ pinnedOnly: !pinnedOnly })}
+        style={toggle(pinnedOnly)}
+      >
+        <Icon name="Pin" size={13} color={pinnedOnly ? theme.colors.accent : tone(false)} />
       </Pressable>
       {showHosts ? (
         <Pressable
@@ -123,14 +126,22 @@ function ViewModeBar({
 }
 
 /** One section at a time, or All; each with its count. The tab shown is kept on the device. Also the settings preview. */
-export function ListTabs({ theme, compact, rows, tab }: { theme: PluginTheme; compact: boolean; rows: readonly TriageRow[]; tab: Tab }) {
+export function ListTabs({
+  theme,
+  compact,
+  rows,
+  history,
+  tab,
+}: {
+  theme: PluginTheme;
+  compact: boolean;
+  rows: readonly TriageRow[];
+  /** The back and forward history's chat keys, for the Recent count. */
+  history: readonly string[];
+  tab: Tab;
+}) {
   const fs = useFontScale(theme);
-  const counts = { all: rows.length, unread: 0, running: 0, inactive: 0, pinned: 0 };
-  for (const row of rows) {
-    counts[tabOf(row)] += 1;
-    // A pinned chat that needs you or runs is in Needs you or Running as well.
-    if (row.pinned && !row.parked && row.bucket !== "inactive") counts[row.bucket] += 1;
-  }
+  const counts = useMemo(() => tabCounts(rows, history), [rows, history]);
   const c = theme.colors;
   return (
     <View
@@ -292,12 +303,15 @@ export function RecentPanel({
   const viewMode = useViewMode();
   const projects = viewMode.view === "projects";
   const tab = viewMode.tab;
+  const history = useChatHistory().entries;
+  // Every view starts from these: the Pinned only switch applies to all of them (not to search).
+  const base = useMemo(() => pinnedFilter(result.all, viewMode.pinnedOnly), [result, viewMode.pinnedOnly]);
   // Alt+J on a chat that another tab lists: that tab opens.
   const reveal = useRevealRequest();
   useEffect(() => {
     if (!reveal || projects || tab === "all") return;
     const row = result.all.find((candidate) => candidate.key === reveal.key);
-    if (row && !inTab(row, tab)) updateViewMode({ tab: tabOf(row) });
+    if (row && !tabRows([row], tab, history).length) updateViewMode({ tab: tabOf(row) });
   }, [reveal?.id]);
   // Search filters what either view shows, drawn the same way.
   const searchText = showSearch ? query : "";
@@ -313,9 +327,8 @@ export function RecentPanel({
   // Every matching chat while searching; otherwise every chat of the tab, with no section caps or inactive window.
   const rows = useMemo(() => {
     if (searching) return result.all.filter((row) => scoreRow(searchText, row) !== null);
-    if (projects || tab === "all") return result.all;
-    return result.all.filter((row) => inTab(row, tab));
-  }, [searching, searchText, result, projects, tab]);
+    return tabRows(base, projects ? "all" : tab, history);
+  }, [searching, searchText, result, base, projects, tab, history]);
   const open = (row: TriageRow) => {
     setQuery("");
     setChosen(null);
@@ -357,6 +370,7 @@ export function RecentPanel({
     selectedKey: selected,
     onVisibleRows: setVisible,
     byProject: projects,
+    flat: !projects && !searching && tab === "recent",
     onShowAll: onShowAll ? () => onShowAll(searching ? searchText : "") : undefined,
   };
   const toggleSearch = () => {
@@ -420,7 +434,7 @@ export function RecentPanel({
           />
         </View>
       ) : null}
-      {projects || searching ? null : <ListTabs theme={theme} compact={touch} rows={result.all} tab={tab} />}
+      {projects || searching ? null : <ListTabs theme={theme} compact={touch} rows={base} history={history} tab={tab} />}
       <ScrollView
         ref={scroll}
         nestedScrollEnabled

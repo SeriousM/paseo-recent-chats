@@ -16,8 +16,10 @@ The settings screen, where every row item can be shown, reordered, split over li
 
 ## What it does
 
-- Tabs above the list: **All** (every section in one scroll), **Needs you**, **Running**, **Inactive** and
-  **Pinned**, each with its count. The tab is kept per device. The folder button in the first row groups the
+- Tabs above the list: **All** (every section in one scroll), **Recent** (the chats you had open, most recent
+  first, as back and forward walk them), **Needs you**, **Running** and **Inactive**, each with its count. The
+  tab is kept per device. The pin button in the first row lists only the pinned chats in every tab and view
+  (search still finds every chat). The folder button in the first row groups the
   chats by project instead: a heading per project with its colour, folder icon, chat count, the chats that
   need you and **+** for a new workspace; hold or right-click a heading for its icon and colour.
 - The header counts what needs you by kind: asks you, failed, unread; then running chats and unsent drafts.

@@ -1399,6 +1399,8 @@ export interface TriageListProps {
   onVisibleRows?: (keys: readonly string[]) => void;
   /** The chats grouped by project instead of by section (not while searching). */
   byProject?: boolean;
+  /** The rows in their given order (the Recent tab): no section headings, no host groups. */
+  flat?: boolean;
   /** Under each chat that needs you: its question with answer buttons, its error, or its catch-up (the Inbox popup). */
   cards?: boolean;
 }
@@ -1427,6 +1429,7 @@ export function TriageList({
   rename = null,
   onVisibleRows,
   byProject = false,
+  flat = false,
   cards = false,
 }: TriageListProps) {
   const folded = useCollapsed();
@@ -1463,7 +1466,7 @@ export function TriageList({
     return result.all.filter((row) => keys.has(row.key));
   }, [rows, result, renaming, revealed]);
   const { prefs, hostCount, hosts, hostColors: hostColorNames, loading, errors } = snapshot;
-  const grouped = prefs.groupByHost && !searching;
+  const grouped = prefs.groupByHost && !searching && !flat;
   const showHost = hostCount > 1 && !grouped;
   const unreadByHost = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -1550,7 +1553,7 @@ export function TriageList({
       ? []
       : shown.filter((row) => row.bucket === "unread" && !(grouped && folded.has(hostGroupKey(row.hostId)))).slice(0, 9).map((row) => row.key);
   const numberOf = new Map(numbered.map((key, index) => [key, index + 1]));
-  const headingsShown = prefs.groupHeadings && !searching;
+  const headingsShown = prefs.groupHeadings && !searching && !flat;
   const sectionOf = (row: TriageRow): ListSection => (row.parked ? "hidden" : row.pinned ? "pinned" : row.bucket);
   // Hidden starts folded: its entry in the folded set means it was opened.
   const isFolded = (section: ListSection, key: string) => (section === "hidden" ? !folded.has(key) : folded.has(key));
@@ -1653,7 +1656,7 @@ export function TriageList({
           const previousSection = previous ? sectionOf(previous) : null;
           const hostKey = hostGroupKey(row.hostId);
           const hostFolded = grouped && folded.has(hostKey);
-          const headings = prefs.groupHeadings && !searching;
+          const headings = headingsShown;
           const sectionKey = sectionGroupKey(section, grouped ? row.hostId : null);
           // Needs you never folds away: it is what the list is for.
           const foldable = section !== "unread";
