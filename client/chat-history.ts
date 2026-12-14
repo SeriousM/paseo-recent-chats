@@ -1,12 +1,13 @@
 // Back and forward through the chats that were open on screen, most recently used last, like Firefox's
 // Ctrl+Tab: each chat once, and nothing is ever dropped for opening a chat. Going back or forward walks the
 // list without changing it (Ctrl held); opening a chat any other way first moves the chat landed on to the
-// end (Ctrl let go), then the opened one. Kept on the device by history-store.tsx. Shared on globalThis: opening a chat of another host hands the sidebar
+// end (Ctrl let go), then the opened one. Kept on the device by history-store.tsx, and shared with your other
+// devices through every host (store.ts merges the copies by when each chat took its place). Shared on globalThis: opening a chat of another host hands the sidebar
 // to that host's copy of the plugin, which must see the same history. Like peers.ts, the shape is a contract
 // between plugin versions: change it together with the key.
 import { useSyncExternalStore } from "react";
 
-const HISTORY_KEY = "__paseoRecentChats.history.v2";
+const HISTORY_KEY = "__paseoRecentChats.history.v3";
 /** Older visits are dropped beyond this many. */
 const MAX_ENTRIES = 50;
 /** How long a back or forward step waits for its chat to open before visits count again. */
@@ -22,9 +23,22 @@ export interface ChatHistory {
    * the app shows other chats for a moment (the one being left, a tab behind it); those are not visits.
    */
   arriving: { key: string; until: number } | null;
+  /** Per entry, when it took its place (epoch ms): copies from other devices are merged in this order. */
+  stamps: Readonly<Record<string, number>>;
 }
 
-export const EMPTY_HISTORY: ChatHistory = { entries: [], index: -1, arriving: null };
+/** A history entry as the hosts keep it. */
+// A type, not an interface: it is written to the hosts as JSON.
+export type StampedEntry = { key: string; at: number };
+
+export const EMPTY_HISTORY: ChatHistory = { entries: [], index: -1, arriving: null, stamps: {} };
+
+/** `stamps` with only the entries' own, and `moved` set to `at`. */
+function restamp(stamps: Readonly<Record<string, number>>, entries: readonly string[], moved: readonly string[], at: number) {
+  const next: Record<string, number> = {};
+  for (const entry of entries) next[entry] = moved.includes(entry) ? at : (stamps[entry] ?? 0);
+  return next;
+}
 
 /**
  * `key` became the open chat at `now`. While a back or forward step is arriving, only its own chat counts
@@ -40,18 +54,19 @@ export function visit(history: ChatHistory, key: string, now: number): ChatHisto
   // arrived leaves the order alone.
   const landed = !history.arriving && history.index >= 0 ? history.entries[history.index] : undefined;
   const rest = history.entries.filter((entry) => entry !== key && entry !== landed);
-  const entries = [...rest, ...(landed !== undefined ? [landed] : []), key].slice(-MAX_ENTRIES);
-  return { entries, index: entries.length - 1, arriving: null };
+  const moved = landed !== undefined ? [landed, key] : [key];
+  const entries = [...rest, ...moved].slice(-MAX_ENTRIES);
+  return { entries, index: entries.length - 1, arriving: null, stamps: restamp(history.stamps, entries, moved, now) };
 }
 
 /**
  * `key` was used (you sent a message in it): it becomes the most recent and the walk ends there, like letting
  * go of Ctrl. Nothing changes when it is not the chat at the current position.
  */
-export function use(history: ChatHistory, key: string): ChatHistory {
+export function use(history: ChatHistory, key: string, now: number): ChatHistory {
   if (history.entries[history.index] !== key || history.index === history.entries.length - 1) return history;
   const entries = [...history.entries.filter((entry) => entry !== key), key];
-  return { entries, index: entries.length - 1, arriving: null };
+  return { entries, index: entries.length - 1, arriving: null, stamps: restamp(history.stamps, entries, [key], now) };
 }
 
 /**
@@ -82,7 +97,8 @@ export function step(
   });
   const target = away && by < 0 && current >= 0 && !gone(entries[current]!) ? current : current + by;
   const key = entries[target];
-  return key === undefined ? null : { history: { entries, index: target, arriving: { key, until: now + ARRIVE_MS } }, key };
+  if (key === undefined) return null;
+  return { history: { entries, index: target, arriving: { key, until: now + ARRIVE_MS }, stamps: restamp(history.stamps, entries, [], 0) }, key };
 }
 
 /**
@@ -91,7 +107,35 @@ export function step(
  */
 export function jump(history: ChatHistory, key: string, now: number): ChatHistory | null {
   const index = history.entries.lastIndexOf(key);
-  return index < 0 ? null : { entries: history.entries, index, arriving: { key, until: now + ARRIVE_MS } };
+  return index < 0 ? null : { ...history, index, arriving: { key, until: now + ARRIVE_MS } };
+}
+
+/** The history as the hosts keep it, least recently used first. */
+export const stampedEntries = (history: ChatHistory): StampedEntry[] =>
+  history.entries.map((key) => ({ key, at: history.stamps[key] ?? 0 }));
+
+/**
+ * `history` with another device's copy merged in: each chat at its latest place (the newest stamp wins),
+ * ordered by stamp. The chat on screen stays the current position, so back and forward go on from it.
+ */
+export function merge(history: ChatHistory, other: readonly StampedEntry[]): ChatHistory {
+  const stamps: Record<string, number> = { ...history.stamps };
+  const keys = [...history.entries];
+  let changed = false;
+  for (const { key, at } of other) {
+    const seen = stamps[key];
+    if (seen === undefined) keys.push(key);
+    if (seen === undefined || at > seen) {
+      stamps[key] = at;
+      changed = true;
+    }
+  }
+  if (!changed) return history;
+  // Stable: equal stamps keep this device's order.
+  const entries = keys.sort((a, b) => stamps[a]! - stamps[b]!).slice(-MAX_ENTRIES);
+  const current = history.entries[history.index];
+  const index = current === undefined ? -1 : entries.indexOf(current);
+  return { ...history, entries, index: index < 0 ? entries.length - 1 : index, stamps: restamp(stamps, entries, [], 0) };
 }
 
 interface Shared {
@@ -120,8 +164,12 @@ function set(next: ChatHistory): void {
 /** The history now (for saving it on the device). */
 export const currentHistory = (): ChatHistory => shared().history;
 
-/** Puts back a saved history after an app start; ignored once this session has visits of its own. */
-export function restoreHistory(saved: readonly string[], savedIndex: number): void {
+/**
+ * Puts back a saved history after an app start; ignored once this session has visits of its own (or a copy
+ * from the hosts). `savedStamps` go with `saved` (none before they were kept).
+ */
+export function restoreHistory(saved: readonly string[], savedIndex: number, savedStamps: readonly number[] = []): void {
+  const stampOf = new Map(saved.map((entry, at) => [entry, savedStamps[at] ?? at]));
   let entries = saved;
   let index = savedIndex;
   if (shared().history.entries.length > 0 || entries.length === 0) return;
@@ -131,7 +179,12 @@ export function restoreHistory(saved: readonly string[], savedIndex: number): vo
   index -= dropped;
   entries = unique;
   const kept = entries.slice(-MAX_ENTRIES);
-  set({ entries: kept, index: Math.min(Math.max(index - (entries.length - kept.length), 0), kept.length - 1), arriving: null });
+  set({
+    entries: kept,
+    index: Math.min(Math.max(index - (entries.length - kept.length), 0), kept.length - 1),
+    arriving: null,
+    stamps: Object.fromEntries(kept.map((entry) => [entry, stampOf.get(entry) ?? 0])),
+  });
 }
 
 /** Calls `listener` after each change of the history. Returns the unsubscribe. */
@@ -142,7 +195,10 @@ export function subscribeHistory(listener: () => void): () => void {
 }
 
 /** Records that you sent a message in `key` (see `use`). */
-export const recordChatUsed = (key: string): void => set(use(shared().history, key));
+export const recordChatUsed = (key: string): void => set(use(shared().history, key, Date.now()));
+
+/** Merges another device's copy from the hosts (see `merge`). */
+export const mergeIntoHistory = (other: readonly StampedEntry[]): void => set(merge(shared().history, other));
 
 /** Records `key` as the chat now open on screen. */
 export const recordOpenChat = (key: string): void => set(visit(shared().history, key, Date.now()));

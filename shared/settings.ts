@@ -130,6 +130,21 @@ export const historySettings = defineSettings({
   schema: z.object({
     entries: z.array(z.string()).default([]),
     index: z.number().default(-1),
+    /** When each entry took its place (epoch ms), by position. */
+    stamps: z.array(z.number()).default([]),
+  }),
+});
+
+/**
+ * The back and forward history (the Recent tab) shared by your devices: every host keeps a copy, and each
+ * device merges all of them into its own (see `merge` in client/chat-history.ts).
+ */
+export const recentSettings = defineSettings({
+  id: "recent",
+  scope: "host",
+  version: 1,
+  schema: z.object({
+    entries: z.array(z.object({ key: z.string(), at: z.number() })).max(200).default([]),
   }),
 });
 

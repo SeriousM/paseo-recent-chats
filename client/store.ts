@@ -13,7 +13,8 @@ import { agentLabel } from "./format";
 import { MARKS_KEY, readMarks, sameMarks, stampMarks, withMarks, type StampedMarks } from "./chat-marks";
 import { DEFAULT_PREFS, parseStoredPrefs, withNormalizedLayout } from "./prefs";
 import { currentHiddenHosts, setHiddenHosts, subscribeHiddenHosts, toggleHiddenHost } from "./host-filter";
-import { overlaySettings, prefsSettings, type Prefs } from "../shared/settings";
+import { overlaySettings, prefsSettings, recentSettings, type Prefs } from "../shared/settings";
+import { currentHistory, mergeIntoHistory, stampedEntries, subscribeHistory, type StampedEntry } from "./chat-history";
 import type { Section } from "../shared/sections";
 import { renameChat, renameWorkspace } from "../shared/rename";
 import { checkForUpdate, installedVersionRpc } from "../shared/updates";
@@ -186,6 +187,14 @@ const OVERLAY_REFRESH_MS = isWebApp ? 5_000 : 20_000;
 /** How long listing a host's models waits for its provider discovery. */
 const PROVIDERS_READY_MS = 30_000;
 const PREFS_REFRESH_MS = 30_000;
+/** The other devices' recent chats are read this often; a visit here is written a moment after it. */
+const RECENT_REFRESH_MS = isWebApp ? 10_000 : 20_000;
+const RECENT_SAVE_DELAY_MS = 2_000;
+/**
+ * The one store in this app that keeps the recent chats in step with the hosts (every host's copy of the plugin
+ * has a store; the history is one for the whole app). Like peers.ts, change the key with the shape.
+ */
+const RECENT_SYNC_KEY = "__paseoRecentChats.recentSync.v1";
 /** Each host's most recent chats are read again this often, in case its live updates went quiet. */
 const AGENTS_REFRESH_MS = isWebApp ? 30_000 : 60_000;
 /** Chats whose queue is followed: running ones, and those active this recently (newest QUEUE_MAX per host). */
@@ -207,6 +216,10 @@ const SETTLED_STAMP = 1;
 
 const overlayContracts = settingsRpc(overlaySettings.id);
 const prefsContracts = settingsRpc(prefsSettings.id);
+const recentContracts = settingsRpc(recentSettings.id);
+
+const sameEntries = (a: readonly StampedEntry[], b: readonly StampedEntry[]) =>
+  a.length === b.length && a.every((entry, at) => entry.key === b[at]!.key && entry.at === b[at]!.at);
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -343,6 +356,11 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
   let reconcileTimer: ReturnType<typeof setInterval> | undefined;
   let overlayTimer: ReturnType<typeof setInterval> | undefined;
   let prefsRefreshTimer: ReturnType<typeof setInterval> | undefined;
+  let recentTimer: ReturnType<typeof setInterval> | undefined;
+  let recentSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  let stopRecentWatch: (() => void) | null = null;
+  let recentSyncing = false;
+  let recentAgain = false;
   let agentsRefreshTimer: ReturnType<typeof setInterval> | undefined;
   /** chat key -> its queue subscription's stop, and its number of queued messages (only when there are any). */
   const queueWatchers = new Map<string, () => void>();
@@ -598,6 +616,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
       if (started) {
         void readOverlay();
         void syncPrefs();
+        void syncRecent();
       }
     } catch (error) {
       selfError = message(error);
@@ -927,6 +946,82 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     if (wrote) directory.notify("prefs", origin);
   }
 
+  /**
+   * Merges every reachable host's copy of the recent chats into this device's history, then writes the result
+   * to each copy that differs. Hosts on a Recent Chats without the copy are skipped.
+   */
+  async function syncRecentOnce(): Promise<void> {
+    const copies = await Promise.all(
+      reachablePeers().map(async (peer) => {
+        try {
+          const result = await peer.rpc(recentContracts.read, {});
+          if (result.status !== "ready") return null;
+          const parsed = recentSettings.schema.safeParse(result.values);
+          return { peer, revision: result.revision, entries: parsed.success ? parsed.data.entries : [] };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const copy of copies) if (copy) mergeIntoHistory(copy.entries);
+    const mine = stampedEntries(currentHistory());
+    for (const copy of copies) {
+      if (!copy || sameEntries(copy.entries, mine)) continue;
+      try {
+        const result = await copy.peer.rpc(recentContracts.write, { revision: copy.revision, values: { entries: mine } });
+        // Another device saved first: read its copy and merge again.
+        if (result.status === "conflict") recentAgain = true;
+      } catch {
+        // Unreachable for now: the next round writes it.
+      }
+    }
+  }
+
+  async function syncRecent(): Promise<void> {
+    if (!selfId || (globalThis as Record<string, unknown>)[RECENT_SYNC_KEY] !== origin) return;
+    if (recentSyncing) {
+      recentAgain = true;
+      return;
+    }
+    recentSyncing = true;
+    try {
+      do {
+        recentAgain = false;
+        await syncRecentOnce();
+      } while (recentAgain);
+    } finally {
+      recentSyncing = false;
+    }
+  }
+
+  /** This store keeps the recent chats in step while no other store in the app does. */
+  function startRecentSync() {
+    const holder = globalThis as unknown as Record<string, object | undefined>;
+    if (holder[RECENT_SYNC_KEY] && holder[RECENT_SYNC_KEY] !== origin) return;
+    holder[RECENT_SYNC_KEY] = origin;
+    recentTimer = setInterval(() => void syncRecent(), RECENT_REFRESH_MS);
+    stopRecentWatch = subscribeHistory(() => {
+      if (recentSaveTimer !== undefined) clearTimeout(recentSaveTimer);
+      recentSaveTimer = setTimeout(() => void syncRecent(), RECENT_SAVE_DELAY_MS);
+    });
+    void syncRecent();
+  }
+
+  function stopRecentSync() {
+    const holder = globalThis as unknown as Record<string, object | undefined>;
+    if (holder[RECENT_SYNC_KEY] === origin) delete holder[RECENT_SYNC_KEY];
+    if (recentTimer !== undefined) {
+      clearInterval(recentTimer);
+      recentTimer = undefined;
+    }
+    if (recentSaveTimer !== undefined) {
+      clearTimeout(recentSaveTimer);
+      recentSaveTimer = undefined;
+    }
+    stopRecentWatch?.();
+    stopRecentWatch = null;
+  }
+
   /** Asks a host that runs an older Recent Chats to update itself, once per app session. */
   function nudgeOutdated(peer: Peer) {
     if (outdated.has(peer.serverId)) return;
@@ -1006,9 +1101,11 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     }, AGENTS_REFRESH_MS);
     void readOverlay();
     void syncPrefs();
+    startRecentSync();
   }
 
   function stopTimers() {
+    stopRecentSync();
     if (reconcileTimer !== undefined) {
       clearInterval(reconcileTimer);
       reconcileTimer = undefined;

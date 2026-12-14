@@ -24,6 +24,8 @@ The settings screen, where every row item can be shown, reordered, split over li
   need you and **+** for a new workspace; hold or right-click a heading for its icon and colour.
 - The header counts what needs you by kind: asks you, failed, unread; then running chats and unsent drafts.
 - Back and forward arrows in the sidebar row go through the chats you had open, most recently used first.
+  This list (and the Recent tab) is shared by your devices through the hosts: a chat opened on the phone
+  shows up on the desktop within seconds.
 - Text follows the interface font size set in Paseo (Settings, Appearance): on web and desktop, and on phones from Paseo 0.21.
 - The search button searches every chat and terminal, whatever the tab. The Hosts dropdown switches hosts
   on or off and grouping by host.

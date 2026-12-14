@@ -25,7 +25,7 @@ function Persist() {
   useEffect(() => {
     if (!ready || restored.current || settings.status !== "ready") return;
     restored.current = true;
-    restoreHistory(settings.values.entries, settings.values.index);
+    restoreHistory(settings.values.entries, settings.values.index, settings.values.stamps);
   }, [ready]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,9 +34,11 @@ function Persist() {
       timer = setTimeout(() => {
         const state = latest.current;
         if (state.status !== "ready") return;
-        const { entries, index } = currentHistory();
-        if (state.values.index === index && state.values.entries.join("\n") === entries.join("\n")) return;
-        void state.save({ entries: [...entries], index }, state.revision);
+        const history = currentHistory();
+        const { entries, index } = history;
+        const stamps = entries.map((entry) => history.stamps[entry] ?? 0);
+        if (state.values.index === index && state.values.entries.join("\n") === entries.join("\n") && state.values.stamps.join() === stamps.join()) return;
+        void state.save({ entries: [...entries], index, stamps }, state.revision);
       }, SAVE_DELAY_MS);
     });
     return () => {

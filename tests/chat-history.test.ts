@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentHistory, EMPTY_HISTORY, jump, restoreHistory, step, use, visit, type ChatHistory } from "../client/chat-history";
+import { currentHistory, EMPTY_HISTORY, jump, merge, restoreHistory, stampedEntries, step, use, visit, type ChatHistory } from "../client/chat-history";
 
 const T = 1_000_000;
 const visitAll = (keys: readonly string[], from: ChatHistory = EMPTY_HISTORY, now = T) =>
@@ -11,7 +11,7 @@ describe("chat visit history", () => {
     const arrived = visit(jumped, "a", T + 100);
     expect(arrived.entries).toEqual(["a", "b", "c"]);
     expect(arrived.index).toBe(0);
-    expect(use(arrived, "a").entries).toEqual(["b", "c", "a"]);
+    expect(use(arrived, "a", T).entries).toEqual(["b", "c", "a"]);
     expect(jump(visitAll(["a"]), "x", T)).toBeNull();
   });
 
@@ -51,8 +51,8 @@ describe("chat visit history", () => {
 
   it("a message sent in the chat walked to makes it the most recent", () => {
     const back = step(visitAll(["a", "b", "c"]), -1, T)!.history;
-    expect(use(visit(back, "b", T), "b")).toMatchObject({ entries: ["a", "c", "b"], index: 2 });
-    expect(use(back, "c")).toBe(back);
+    expect(use(visit(back, "b", T), "b", T)).toMatchObject({ entries: ["a", "c", "b"], index: 2 });
+    expect(use(back, "c", T)).toBe(back);
   });
 
   it("keeps the newest 50 visits", () => {
@@ -90,11 +90,29 @@ describe("away from chats (a plugin panel on screen)", () => {
 describe("saved history", () => {
   it("is put back once after a start, and never over visits of this session", () => {
     const holder = globalThis as Record<string, unknown>;
-    delete holder["__paseoRecentChats.history.v2"];
+    delete holder["__paseoRecentChats.history.v3"];
     restoreHistory(["a", "b", "a", "c"], 2);
     expect(currentHistory()).toMatchObject({ entries: ["b", "a", "c"], index: 1 });
     restoreHistory(["x"], 0);
     expect(currentHistory().entries).toEqual(["b", "a", "c"]);
-    delete holder["__paseoRecentChats.history.v2"];
+    delete holder["__paseoRecentChats.history.v3"];
+  });
+});
+
+describe("history shared by devices", () => {
+  it("merges another device's copy by when each chat took its place, keeping the chat on screen current", () => {
+    const here = visitAll(["a", "b"], EMPTY_HISTORY, T); // a, b at T
+    const back = step(visit(here, "c", T + 10), -1, T + 20)!.history; // on b, walking
+    const merged = merge(back, [
+      { key: "d", at: T + 5 },
+      { key: "a", at: T + 30 },
+    ]);
+    // b took its place again at T + 10, when c was opened from it.
+    expect(merged.entries).toEqual(["d", "b", "c", "a"]);
+    expect(merged.entries[merged.index]).toBe("b");
+    expect(merged.arriving).toEqual(back.arriving);
+    // Older or equal stamps change nothing; a merge of both ways gives the same order.
+    expect(merge(merged, stampedEntries(back))).toBe(merged);
+    expect(merge(visitAll(["d"], EMPTY_HISTORY, T + 5), stampedEntries(merged)).entries).toEqual(merged.entries);
   });
 });

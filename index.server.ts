@@ -5,7 +5,7 @@ import { catchUpRpc } from "./shared/catchup";
 import { installedVersion, updateIfBehind, type InstalledVersion } from "./server/auto-update";
 import { renameChat, renameWorkspace } from "./shared/rename";
 import { checkForUpdate, installedVersionRpc } from "./shared/updates";
-import { overlaySettings, prefsSettings, type Prefs } from "./shared/settings";
+import { overlaySettings, prefsSettings, recentSettings, type Prefs } from "./shared/settings";
 
 /** First check a little after start, so a host that just started is not slowed down; then every few hours. */
 const FIRST_CHECK_MS = 2 * 60_000;
@@ -15,6 +15,7 @@ const CHECK_EVERY_MS = 6 * 60 * 60_000;
 export default function contribute(server: PluginServerContext) {
   const prefs = server.registerSettings(prefsSettings);
   server.registerSettings(overlaySettings);
+  server.registerSettings(recentSettings);
   // `--name=` keeps a title that starts with a dash from being read as an option.
   server.handle(renameChat, async ({ agentId, title }) => {
     await runCli(["agent", "update", agentId, `--name=${title}`]);
