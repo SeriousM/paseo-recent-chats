@@ -5,7 +5,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
-import { moveInHistory, useChatHistory } from "./chat-history";
+import { jumpInHistory, moveInHistory, useChatHistory } from "./chat-history";
 import { useOpenChat } from "./open-chat";
 import { useSearchRequest } from "./reveal";
 import { useDraftCount } from "./drafts";
@@ -330,6 +330,8 @@ export function RecentPanel({
     return tabRows(base, projects ? "all" : tab, history);
   }, [searching, searchText, result, base, projects, tab, history]);
   const open = (row: TriageRow) => {
+    // From Recent the list keeps its order: the chat moves up once you act in it, as after back and forward.
+    if (!projects && !searching && tab === "recent") jumpInHistory(row.key);
     setQuery("");
     setChosen(null);
     openChat(store, row, target);

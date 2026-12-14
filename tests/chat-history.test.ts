@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { currentHistory, EMPTY_HISTORY, restoreHistory, step, use, visit, type ChatHistory } from "../client/chat-history";
+import { currentHistory, EMPTY_HISTORY, jump, restoreHistory, step, use, visit, type ChatHistory } from "../client/chat-history";
 
 const T = 1_000_000;
 const visitAll = (keys: readonly string[], from: ChatHistory = EMPTY_HISTORY, now = T) =>
   keys.reduce((history, key) => visit(history, key, now), from);
 
 describe("chat visit history", () => {
+  it("jumping to a chat keeps the order until it is used", () => {
+    const jumped = jump(visitAll(["a", "b", "c"]), "a", T)!;
+    const arrived = visit(jumped, "a", T + 100);
+    expect(arrived.entries).toEqual(["a", "b", "c"]);
+    expect(arrived.index).toBe(0);
+    expect(use(arrived, "a").entries).toEqual(["b", "c", "a"]);
+    expect(jump(visitAll(["a"]), "x", T)).toBeNull();
+  });
+
   it("records each newly open chat once and goes back and forward through them", () => {
     const history = visitAll(["a", "b", "b", "c"]);
     expect(history).toMatchObject({ entries: ["a", "b", "c"], index: 2 });

@@ -85,6 +85,15 @@ export function step(
   return key === undefined ? null : { history: { entries, index: target, arriving: { key, until: now + ARRIVE_MS } }, key };
 }
 
+/**
+ * The history after jumping straight to `key` (a press in the Recent tab) at `now`, like several back or
+ * forward steps at once: the order stays until the chat is used. Null when `key` is not in the history.
+ */
+export function jump(history: ChatHistory, key: string, now: number): ChatHistory | null {
+  const index = history.entries.lastIndexOf(key);
+  return index < 0 ? null : { entries: history.entries, index, arriving: { key, until: now + ARRIVE_MS } };
+}
+
 interface Shared {
   history: ChatHistory;
   listeners: Set<() => void>;
@@ -144,6 +153,13 @@ export function moveInHistory(by: -1 | 1, gone?: (key: string) => boolean, away 
   if (!next) return null;
   set(next.history);
   return next.key;
+}
+
+/** Moves to `key` without reordering (see `jump`); false when it is not in the history. */
+export function jumpInHistory(key: string): boolean {
+  const next = jump(shared().history, key, Date.now());
+  if (next) set(next);
+  return next !== null;
 }
 
 export function useChatHistory(): ChatHistory {
