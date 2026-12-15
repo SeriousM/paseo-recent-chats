@@ -10,12 +10,15 @@ export function RenameField({
   theme,
   compact,
   initial,
+  label = "New chat title",
   onSave,
   onClose,
 }: {
   theme: PluginTheme;
   compact: boolean;
   initial: string;
+  /** What the field asks for (screen readers, and the placeholder while empty). */
+  label?: string;
   onSave(title: string): Promise<void>;
   onClose(): void;
 }) {
@@ -80,7 +83,9 @@ export function RenameField({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <TextInput
           ref={input}
-          accessibilityLabel="New chat title"
+          accessibilityLabel={label}
+          placeholder={label}
+          placeholderTextColor={theme.colors.foregroundMuted}
           value={value}
           onChangeText={setValue}
           autoFocus

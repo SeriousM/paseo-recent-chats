@@ -70,6 +70,18 @@ export function use(history: ChatHistory, key: string, now: number): ChatHistory
 }
 
 /**
+ * `keys` were used without opening them (a message sent to a whole group): they become the most recent, in
+ * this order, as if each was written in by hand. The chat on screen stays the current position.
+ */
+export function useAll(history: ChatHistory, keys: readonly string[], now: number): ChatHistory {
+  if (keys.length === 0) return history;
+  const entries = [...history.entries.filter((entry) => !keys.includes(entry)), ...keys].slice(-MAX_ENTRIES);
+  const current = history.entries[history.index];
+  const index = current === undefined ? entries.length - 1 : entries.indexOf(current);
+  return { ...history, entries, index: index < 0 ? entries.length - 1 : index, stamps: restamp(history.stamps, entries, keys, now) };
+}
+
+/**
  * The history after going `by` steps (-1 back, 1 forward) at `now`, with the chat to open; null at either end.
  * Chats that are `gone` (archived, closed) are passed over and dropped from the history. `away`: no chat or
  * terminal is on screen (a plugin panel, settings), so back returns to the chat at the current position.
@@ -196,6 +208,9 @@ export function subscribeHistory(listener: () => void): () => void {
 
 /** Records that you sent a message in `key` (see `use`). */
 export const recordChatUsed = (key: string): void => set(use(shared().history, key, Date.now()));
+
+/** Records that you sent a message to each of `keys` from the list (see `useAll`). */
+export const recordChatsUsed = (keys: readonly string[]): void => set(useAll(shared().history, keys, Date.now()));
 
 /** Merges another device's copy from the hosts (see `merge`). */
 export const mergeIntoHistory = (other: readonly StampedEntry[]): void => set(merge(shared().history, other));

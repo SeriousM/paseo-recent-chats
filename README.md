@@ -19,7 +19,10 @@ The settings screen, where every row item can be shown, reordered, split over li
 - Tabs above the list: **All** (every section in one scroll), **Recent** (the chats you had open, most recent
   first, as back and forward walk them), **Needs you**, **Running** and **Inactive**, each with its count. The
   tab is kept per device. The pin button in the first row lists only the pinned chats in every tab and view
-  (search still finds every chat). The folder button in the first row groups the
+  (search still finds every chat). The tags button opens the group choice, like the search box: All chats
+  (the default) or one of your groups, synced over every host and device. Add a chat to groups from its
+  menu (Groups); the chosen group has buttons to send a message to all its chats (queued behind running
+  turns, and counted in Recent as if written by hand), to rename it and to delete it. The folder button in the first row groups the
   chats by project instead: a heading per project with its colour, folder icon, chat count, the chats that
   need you and **+** for a new workspace; hold or right-click a heading for its icon and colour.
 - The header counts what needs you by kind: asks you, failed, unread; then running chats and unsent drafts.

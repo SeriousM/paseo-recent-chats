@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { readDeviceValue, writeDeviceValue } from "./web";
 
 // The global key changes with the shape: after an update, the app may still hold the previous shape under the old key.
-const KEY = "__paseoRecentChats.viewMode.v4";
+const KEY = "__paseoRecentChats.viewMode.v5";
 const STORAGE_KEY = "paseo-recent-chats:view-mode:v2";
 
 /** The Triage tabs: every section in one scroll, the chats you had open (most recent first), or one section. */
@@ -20,9 +20,11 @@ export interface ViewMode {
   tab: Tab;
   /** Every view lists only the pinned chats. */
   pinnedOnly: boolean;
+  /** Every view lists only this group's chats (see chat-groups.ts); null: All chats. */
+  group: string | null;
 }
 
-const DEFAULTS: ViewMode = { view: "triage", tab: "all", pinnedOnly: false };
+const DEFAULTS: ViewMode = { view: "triage", tab: "all", pinnedOnly: false, group: null };
 
 interface Shared {
   value: ViewMode;
@@ -35,11 +37,12 @@ function load(): ViewMode {
     if (!raw) return DEFAULTS;
     const stored: unknown = JSON.parse(raw);
     if (typeof stored !== "object" || stored === null) return DEFAULTS;
-    const { view, tab, pinnedOnly } = stored as Record<string, unknown>;
+    const { view, tab, pinnedOnly, group } = stored as Record<string, unknown>;
     return {
       view: view === "projects" ? "projects" : "triage",
       tab: TABS.find((candidate) => candidate === tab) ?? DEFAULTS.tab,
       pinnedOnly: pinnedOnly === true,
+      group: typeof group === "string" ? group : null,
     };
   } catch {
     return DEFAULTS;

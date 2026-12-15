@@ -135,6 +135,8 @@ export interface RecentsStore {
   isChatGone(key: string): boolean;
   /** Reopens a chat's session on its host (a running turn is interrupted). */
   reloadChat(key: string): Promise<void>;
+  /** Sends a message to a chat on its host; queued behind a running turn. */
+  sendToChat(key: string, text: string): Promise<void>;
   /** Asks every reachable host's copy to check for a plugin update now. One entry per host. */
   checkForUpdates(): Promise<UpdateCheck[]>;
   /** Answers a chat's pending permission or question on its host. */
@@ -1215,6 +1217,9 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
     },
     async reloadChat(key) {
       await hostApi(keyHost(key)).agents.ref(key.slice(key.indexOf(":") + 1)).reload();
+    },
+    async sendToChat(key, text) {
+      await hostApi(keyHost(key)).agents.ref(key.slice(key.indexOf(":") + 1)).send(text, { activeTurnBehavior: "queue" });
     },
     diagnostics() {
       return {

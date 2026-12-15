@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { currentHistory, EMPTY_HISTORY, jump, merge, restoreHistory, stampedEntries, step, use, visit, type ChatHistory } from "../client/chat-history";
+import { currentHistory, EMPTY_HISTORY, jump, merge, restoreHistory, stampedEntries, step, use, useAll, visit, type ChatHistory } from "../client/chat-history";
 
 const T = 1_000_000;
 const visitAll = (keys: readonly string[], from: ChatHistory = EMPTY_HISTORY, now = T) =>
   keys.reduce((history, key) => visit(history, key, now), from);
 
 describe("chat visit history", () => {
+  it("a message sent to several chats makes them the most recent, the chat on screen staying current", () => {
+    const sent = useAll(visitAll(["a", "b", "c"]), ["a", "x"], T + 50);
+    expect(sent.entries).toEqual(["b", "c", "a", "x"]);
+    expect(sent.entries[sent.index]).toBe("c");
+    expect(sent.stamps.x).toBe(T + 50);
+  });
+
   it("jumping to a chat keeps the order until it is used", () => {
     const jumped = jump(visitAll(["a", "b", "c"]), "a", T)!;
     const arrived = visit(jumped, "a", T + 100);

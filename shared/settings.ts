@@ -109,6 +109,10 @@ export const prefsSettings = defineSettings({
     hostColorNames: z.record(z.string(), z.string()).default({}),
     /** serverId -> the model (`provider/model`) that writes catch-ups for that host's chats; unset: none chosen. */
     catchUpModels: z.record(z.string(), z.string()).default({}),
+    /** Your groups of chats, in order; a chat (by its key) can be in several. The list can show one group. */
+    chatGroups: z
+      .array(z.object({ id: z.string(), name: z.string().min(1).max(60), chats: z.array(z.string()) }))
+      .default([]),
   }),
 });
 

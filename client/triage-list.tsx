@@ -15,6 +15,7 @@ import type { StoreSnapshot } from "./store";
 import { hostGroupKey, sectionGroupKey, toggleCollapsed, useCollapsed } from "./collapsed";
 import { useOpenChat } from "./open-chat";
 import { RenameField } from "./rename-field";
+import { addGroup, toggleInGroup } from "./chat-groups";
 import { useFontScale } from "./font-scale";
 import { useHasDraft } from "./drafts";
 import { useRevealRequest } from "./reveal";
@@ -677,7 +678,8 @@ function ChatRow({
     }
   };
   useEffect(() => cancelHover, []);
-  const [editing, setEditing] = useState(false);
+  // The title field (Rename), or the name field of a new group holding this chat.
+  const [editing, setEditing] = useState<"title" | "group" | null>(null);
   // The chat's own icon and colour (synced, like a project's); while the editor is open the row shows its draft.
   const styleKey = `chat:${row.key}`;
   const savedStyle = useTreeStyle(styleKey);
@@ -699,7 +701,7 @@ function ChatRow({
   const dim = dimQuiet && (row.bucket !== "unread" || row.led === "idle");
   useEffect(() => {
     if (renameNow === undefined || !onRename) return;
-    setEditing(true);
+    setEditing("title");
     // A row further down the popup's list is scrolled to, once the popup has its size (web and desktop).
     const timer = setTimeout(
       () => (rowNode.current as unknown as { scrollIntoView?(options: object): void } | null)?.scrollIntoView?.({ block: "nearest" }),
@@ -749,8 +751,20 @@ function ChatRow({
               nav && row.workspaceId && !inTree
                 ? { label: "Open workspace", icon: "FolderOpen", onPress: () => nav.openWorkspace(row.hostId, row.workspaceId as string) }
                 : null,
-              onRename ? { label: "Rename", icon: "Pencil", onPress: () => setEditing(true), ...shortcut("Alt+R") } : null,
+              onRename ? { label: "Rename", icon: "Pencil", onPress: () => setEditing("title"), ...shortcut("Alt+R") } : null,
               { label: "Icon and color\u2026", icon: "Palette", onPress: () => setStyleDraft(savedStyle ?? {}) },
+              {
+                label: "Groups",
+                icon: "Tags",
+                submenu: [
+                  store.getSnapshot().prefs.chatGroups.map((group) => ({
+                    label: group.name,
+                    icon: group.chats.includes(row.key) ? "SquareCheck" : "Square",
+                    onPress: () => store.updatePrefs({ chatGroups: toggleInGroup(store.getSnapshot().prefs.chatGroups, group.id, row.key) }),
+                  })),
+                  [{ label: "New group\u2026", icon: "Plus", onPress: () => setEditing("group") }],
+                ],
+              },
             ],
             [
               { label: row.pinned ? "Unpin" : "Pin", icon: row.pinned ? "PinOff" : "Pin", onPress: () => onSetPinned(row.key, !row.pinned), ...shortcut("Alt+P") },
@@ -1018,16 +1032,28 @@ function ChatRow({
           </View>
         </View>
       ) : null}
-      {editing && onRename ? (
+      {editing === "title" && onRename ? (
         <RenameField
           theme={theme}
           compact={compact}
           initial={row.title ?? ""}
           onSave={(next) => onRename(row.key, next)}
           onClose={() => {
-            setEditing(false);
+            setEditing(null);
             onRenameEnd?.();
           }}
+        />
+      ) : editing === "group" ? (
+        <RenameField
+          theme={theme}
+          compact={compact}
+          label="New group name"
+          initial=""
+          onSave={async (name) => {
+            const store = getStore();
+            store.updatePrefs({ chatGroups: addGroup(store.getSnapshot().prefs.chatGroups, name, Date.now(), row.key) });
+          }}
+          onClose={() => setEditing(null)}
         />
       ) : (
       <View style={styles.body}>

@@ -5,7 +5,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
-import { jumpInHistory, moveInHistory, useChatHistory } from "./chat-history";
+import { jumpInHistory, moveInHistory, recordChatsUsed, useChatHistory } from "./chat-history";
 import { useOpenChat } from "./open-chat";
 import { useSearchRequest } from "./reveal";
 import { useDraftCount } from "./drafts";
@@ -18,6 +18,8 @@ import { CardLayer, HostFilter, ledColor, TriageList, type TriageListProps } fro
 import { isEntryGone, openChat, openChatByKey, useRecents, type OpenTarget } from "./use-recents";
 import { TABS, updateViewMode, useViewMode, type Tab } from "./view-mode";
 import { pinnedFilter, tabCounts, tabOf, tabRows } from "./tabs";
+import { addGroup, chosenGroup, groupFilter, removeGroup, renameGroup } from "./chat-groups";
+import { GroupBar } from "./group-bar";
 import { useRevealRequest } from "./reveal";
 import { attachWheelScroll, excludeFromWindowDrag, isAwayFromChats, openPaseoProjectPicker } from "./web";
 import { useTouchInput } from "./input";
@@ -35,6 +37,9 @@ function ViewModeBar({
   onHosts,
   searchOpen,
   onSearch,
+  groupsOpen,
+  groupChosen,
+  onGroups,
   onAddProject,
   extra,
 }: {
@@ -47,6 +52,10 @@ function ViewModeBar({
   onHosts(): void;
   searchOpen: boolean;
   onSearch(): void;
+  groupsOpen: boolean;
+  /** A group (not All chats) is chosen: the group button is lit. */
+  groupChosen: boolean;
+  onGroups(): void;
   /** Opens Paseo's Open project picker. */
   onAddProject?: () => void;
   /** Placed at the end of the row (the sidebar view's back, forward, counts and cog). */
@@ -110,6 +119,15 @@ function ViewModeBar({
       ) : null}
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={groupsOpen ? "Close the group choice" : "Groups: list one group of chats"}
+        accessibilityState={{ expanded: groupsOpen }}
+        onPress={onGroups}
+        style={toggle(groupsOpen)}
+      >
+        <Icon name="Tags" size={13} color={groupChosen ? theme.colors.accent : tone(groupsOpen)} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel={searchOpen ? "Close search" : "Search"}
         accessibilityState={{ expanded: searchOpen }}
         onPress={onSearch}
@@ -170,8 +188,9 @@ export function ListTabs({
   );
 }
 
-// The search box stays open (or closed) until the search button is pressed again, also across remounts.
+// The search box and the group choice stay open (or closed) until their button is pressed again, also across remounts.
 let searchOpen = false;
+let groupsOpen = false;
 
 /** Back and forward through the chats you had open. `onNavigate` runs before a chat opens (a popup closes). */
 export function HistoryButtons({
@@ -304,8 +323,15 @@ export function RecentPanel({
   const projects = viewMode.view === "projects";
   const tab = viewMode.tab;
   const history = useChatHistory().entries;
-  // Every view starts from these: the Pinned only switch applies to all of them (not to search).
-  const base = useMemo(() => pinnedFilter(result.all, viewMode.pinnedOnly), [result, viewMode.pinnedOnly]);
+  const [showGroups, setShowGroups] = useState(groupsOpen);
+  const groups = snapshot.prefs.chatGroups;
+  const group = chosenGroup(groups, viewMode.group);
+  const groupCounts = useMemo(
+    () => Object.fromEntries(groups.map((candidate) => [candidate.id, groupFilter(result.all, candidate).length])),
+    [groups, result],
+  );
+  // Every view starts from these: the chosen group and the Pinned only switch apply to all of them (not to search).
+  const base = useMemo(() => pinnedFilter(groupFilter(result.all, group), viewMode.pinnedOnly), [result, group, viewMode.pinnedOnly]);
   // Alt+J on a chat that another tab lists: that tab opens.
   const reveal = useRevealRequest();
   useEffect(() => {
@@ -392,6 +418,12 @@ export function RecentPanel({
         onHosts={() => setHostsOpen(!hostsOpen)}
         searchOpen={showSearch}
         onSearch={toggleSearch}
+        groupsOpen={showGroups}
+        groupChosen={group !== null}
+        onGroups={() => {
+          groupsOpen = !showGroups;
+          setShowGroups(groupsOpen);
+        }}
         // Paseo's own Open project picker (Ctrl+O): it browses folders on the host and can create one. Only where
         // the shortcut can be sent (desktop and web); phones have Paseo's own button in the drawer.
         onAddProject={Platform.OS === "web" ? () => void openPaseoProjectPicker() : undefined}
@@ -416,6 +448,38 @@ export function RecentPanel({
           groupByHost={snapshot.prefs.groupByHost}
           onToggleGroupByHost={() => store.updatePrefs({ groupByHost: !snapshot.prefs.groupByHost })}
         />
+      ) : null}
+      {showGroups ? (
+        <GroupBar
+          theme={theme}
+          compact={touch}
+          groups={groups}
+          counts={groupCounts}
+          total={result.all.length}
+          chosen={group}
+          onChoose={(id) => updateViewMode({ group: id })}
+          onCreate={(name) => {
+            const next = addGroup(store.getSnapshot().prefs.chatGroups, name, Date.now());
+            store.updatePrefs({ chatGroups: next });
+            updateViewMode({ group: next[next.length - 1]!.id });
+          }}
+          onRename={(id, name) => store.updatePrefs({ chatGroups: renameGroup(store.getSnapshot().prefs.chatGroups, id, name) })}
+          onDelete={(id) => {
+            store.updatePrefs({ chatGroups: removeGroup(store.getSnapshot().prefs.chatGroups, id) });
+            updateViewMode({ group: null });
+          }}
+          members={groupFilter(result.all, group).map((row) => ({ key: row.key, title: row.title ?? row.agentId.slice(0, 8) }))}
+          onSend={store.sendToChat}
+          onSent={recordChatsUsed}
+        />
+      ) : group ? (
+        // A group chosen while the choice is closed: said here, so the other chats do not look lost.
+        <Text style={{ fontSize: fs(11.5), color: theme.colors.foregroundMuted, paddingHorizontal: 12, paddingBottom: 4 }}>
+          {`Group: ${group.name} \u00B7 `}
+          <Text accessibilityRole="button" onPress={() => updateViewMode({ group: null })} style={{ color: theme.colors.accent }}>
+            all chats
+          </Text>
+        </Text>
       ) : null}
       {showSearch ? (
         <View style={{ paddingHorizontal: 8, paddingBottom: 4 }}>
