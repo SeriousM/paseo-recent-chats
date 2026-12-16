@@ -523,8 +523,6 @@ export function RecentPanel({
           </>
       </ScrollView>
       <TerminalFeed />
-      {/* Outside the scroll area, so the chips, Mark all read and All chats stay at the bottom of the list. */}
-      {projects || searching ? null : <TriageList {...listProps} footer="only" />}
     </View>
     </CardLayer>
   );
