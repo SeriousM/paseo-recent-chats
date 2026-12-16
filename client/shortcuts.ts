@@ -18,6 +18,7 @@ export const SHORTCUTS: readonly { id: string; command: ChatCommand | "search"; 
   { id: "rename", command: "rename", title: "Recent Chats: rename the chat", combo: "Alt+R", code: "KeyR" },
   { id: "pin", command: "pin", title: "Recent Chats: pin or unpin the chat", combo: "Alt+P", code: "KeyP" },
   { id: "later", command: "later", title: "Recent Chats: Later or read", combo: "Alt+L", code: "KeyL" },
+  { id: "later-q", command: "later", title: "Recent Chats: Later or read (second key)", combo: "Alt+Q", code: "KeyQ" },
   { id: "focus-host", command: "focusHost", title: "Recent Chats: focus on the chat's host", combo: "Alt+F", code: "KeyF" },
 ];
 

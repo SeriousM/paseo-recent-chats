@@ -70,7 +70,7 @@ const RESET_KEYS: Record<Exclude<TabId, "version">, readonly (keyof Prefs)[]> = 
 };
 
 /** The shortcuts the plugin takes, listed under Version & help. */
-// The first seven are Paseo shortcuts on 0.20 and later (shortcuts.ts): their keys show as set on this device.
+// The first eight are Paseo shortcuts on 0.20 and later (shortcuts.ts): their keys show as set on this device.
 const SHORTCUT_LIST: readonly (readonly [string, string, string?])[] = [
   ["Alt+I", "Open or close the Inbox popup. In it: \u2191 \u2193 choose, PgUp PgDn Home End jump, Enter opens.", "inbox"],
   ["Alt+S", "Search the sidebar list. While typing: \u2191 \u2193 choose a result, Enter opens it, Esc closes.", "search"],
@@ -78,6 +78,7 @@ const SHORTCUT_LIST: readonly (readonly [string, string, string?])[] = [
   ["Alt+R", "Rename the chat.", "rename"],
   ["Alt+P", "Pin or unpin the chat.", "pin"],
   ["Alt+L", "Later: mark the chat unread, or read when it is set aside.", "later"],
+  ["Alt+Q", "Same as Alt+L.", "later-q"],
   ["Alt+F", "Focus on the chat's host (the others switched off); again: every host.", "focus-host"],
   ["Alt+Shift+1\u20269", "Open the 1st to 9th chat of Needs you (numbers show while Alt+Shift is held)."],
   ["Alt+\u2190  Alt+\u2192", "Back and forward through the chats and terminals you opened. Mouse back and forward buttons too."],
