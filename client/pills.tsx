@@ -480,14 +480,18 @@ export function registerPills(client: PluginClientContext): () => void {
   }, TYPING_POLL_MS);
   const stopSent = store.subscribe(() => {
     if (!selfId) return;
+    let sent = false;
     for (const chat of store.getSnapshot().chats) {
       if (chat.hostId !== selfId || chat.lastUserMessageAt === null) continue;
       const key = chatKey(chat.hostId, chat.agentId);
       const before = sentBy.get(key);
       sentBy.set(key, chat.lastUserMessageAt);
       if (before === undefined || chat.lastUserMessageAt <= before) continue;
+      sent = true;
       if (typed?.key === key && chat.lastUserMessageAt - typed.at < TYPED_WITHIN_MS && key === currentOpenChat()) recordChatUsed(key);
     }
+    // A sent draft leaves its composer empty: drop the draft mark now instead of at the next poll.
+    if (sent) readDrafts();
   });
 
   // A draft already there when the chat was opened is not typing: only a change to it counts.
