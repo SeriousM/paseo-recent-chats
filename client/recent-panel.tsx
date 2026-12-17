@@ -356,8 +356,9 @@ export function RecentPanel({
     return tabRows(base, projects ? "all" : tab, history);
   }, [searching, searchText, result, base, projects, tab, history]);
   const open = (row: TriageRow) => {
-    // From Recent the list keeps its order: the chat moves up once you act in it, as after back and forward.
-    if (!projects && !searching && tab === "recent") jumpInHistory(row.key);
+    // From Recent or the search (Alt+S) the Recent order stays: the chat moves up once you act in it, as after back
+    // and forward.
+    if (searching || (!projects && tab === "recent")) jumpInHistory(row.key);
     setQuery("");
     setChosen(null);
     openChat(store, row, target);
