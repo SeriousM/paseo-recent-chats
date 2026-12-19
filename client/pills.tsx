@@ -32,6 +32,7 @@ import { RECENT_SCREEN_ID } from "./sidebar-item";
 import { HistoryButtons } from "./recent-panel";
 import { PILL_IDS, pillsInOrder, type PillId } from "../shared/settings";
 import { useTouchInput } from "./input";
+import { RenameField } from "./rename-field";
 
 /** The Inbox pill's title, which is also how Alt+I finds it on screen. */
 const INBOX_TITLE = "Recent Chats inbox";
@@ -173,6 +174,9 @@ function createInboxContent(client: PluginClientContext) {
     const [chosen, setChosen] = useState<string | null>(null);
     const own = props.context === "agent" ? chatKey(props.host.id, props.agentId) : null;
     const ownPinned = own !== null && snapshot.overlay[own]?.pinnedAt !== undefined;
+    // The header pencil opens the title field under the header, not in the chat's row: the row may sit far down
+    // the list, where a phone's keyboard covers it.
+    const [renamingOwn, setRenamingOwn] = useState(false);
     const headerButton = { width: touch ? 36 : 24, height: touch ? 36 : 24, alignItems: "center" as const, justifyContent: "center" as const, borderRadius: 6 };
     const selected =
       chosen !== null && visible.includes(chosen) ? chosen : own !== null && visible.includes(own) ? own : (visible[0] ?? null);
@@ -249,7 +253,7 @@ function createInboxContent(client: PluginClientContext) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Rename this chat (Alt+R)"
-                onPress={() => requestRename(own)}
+                onPress={() => setRenamingOwn(true)}
                 hitSlop={4}
                 style={headerButton}
               >
@@ -260,6 +264,17 @@ function createInboxContent(client: PluginClientContext) {
           <View style={{ flex: 1 }} />
           <HistoryButtons theme={theme} target={target} onNavigate={close} />
         </View>
+        {renamingOwn && own ? (
+          <View style={{ flexDirection: "row", paddingHorizontal: 10, paddingVertical: 6 }}>
+            <RenameField
+              theme={theme}
+              compact={touch}
+              initial={snapshot.chats.find((chat) => chatKey(chat.hostId, chat.agentId) === own)?.title ?? ""}
+              onSave={(next) => store.renameChat(own, next)}
+              onClose={() => setRenamingOwn(false)}
+            />
+          </View>
+        ) : null}
         {manyHosts && hostsOpen ? (
           <HostFilter
             theme={theme}
