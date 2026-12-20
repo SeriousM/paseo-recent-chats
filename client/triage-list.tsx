@@ -1608,7 +1608,7 @@ export function TriageList({
         {groups.map((group) => {
           const foldKey = `project:${group.key}`;
           const isGroupFolded = folded.has(foldKey);
-          const projectId = snapshot.workspaces.find((workspace) => workspace.hostId === group.hostId && workspace.treeProject === group.name)?.projectId;
+          const projectId = snapshot.workspaces.find((workspace) => workspace.hostId === group.hostId && workspace.treeProject === group.name)?.projectId ?? undefined;
           return (
             <Fragment key={group.key}>
               <ProjectHeading

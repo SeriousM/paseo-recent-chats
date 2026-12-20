@@ -40,12 +40,16 @@ export interface UpdateCheck {
   failed: boolean;
 }
 
+/** Group name of the workspaces Paseo 0.22 starts without a project, as Paseo's sidebar calls them. */
+export const NO_PROJECT = "No project";
+
 /** A workspace as the projects view shows it. */
 export interface WorkspaceInfo {
   hostId: string;
   hostLabel: string;
   id: string;
-  projectId: string;
+  /** Null for a workspace with no project (Paseo 0.22). */
+  projectId: string | null;
   projectName: string;
   /** The project name the tree groups by: the daemon's display name, as the chats carry it. */
   treeProject: string;
@@ -411,7 +415,7 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
         data.workspaces.map((workspace) => [
           workspace.id,
           {
-            project: workspace.projectDisplayName,
+            project: workspace.projectDisplayName ?? NO_PROJECT,
             workspace: workspace.name,
             branch: workspace.gitRuntime?.currentBranch ?? "",
           },
@@ -439,8 +443,8 @@ export function createStore({ rpc, resolveSelf, directory = createPeerDirectory(
           hostLabel: host.label,
           id: workspace.id,
           projectId: workspace.projectId,
-          projectName: workspace.projectCustomName || workspace.projectDisplayName,
-          treeProject: workspace.projectDisplayName,
+          projectName: workspace.projectCustomName || (workspace.projectDisplayName ?? NO_PROJECT),
+          treeProject: workspace.projectDisplayName ?? NO_PROJECT,
           title: workspace.title || workspace.name,
           kind: workspace.workspaceKind,
           branch: workspace.gitRuntime?.currentBranch ?? "",
