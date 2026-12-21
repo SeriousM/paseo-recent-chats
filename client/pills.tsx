@@ -46,6 +46,8 @@ const BROWSE_POLL_MS = 1_000;
 const TYPING_POLL_MS = 1_000;
 /** A message counts as yours when the chat's composer held text this shortly before it was sent. */
 const TYPED_WITHIN_MS = 10_000;
+/** How long after its composer emptied a queued message still counts as yours when it arrives. */
+const SENT_WITHIN_MS = 5 * 60_000;
 const PILL_PAGE_SIZE = 200;
 const PILL_MAX_PAGES = 25;
 
@@ -485,25 +487,39 @@ export function registerPills(client: PluginClientContext): () => void {
   // the chat on screen had text in its composer, the composer emptied, and the chat's last message of yours
   // moved forward. A message put into the chat another way (another agent) leaves the composer alone.
   // Only this host's copy can read the composer of this host's chat.
+  // A message sent while the chat runs is queued: it counts once it shows up (queued or delivered), up to
+  // SENT_WITHIN_MS after its composer emptied, wherever you are by then.
   let typed: { key: string; at: number } | null = null;
-  const sentBy = new Map<string, number>();
+  const emptied = new Map<string, number>();
+  const sentBy = new Map<string, { at: number | null; queued: number }>();
   const typingTimer = setInterval(() => {
     const key = currentOpenChat();
     if (!key || !selfId || keyHost(key) !== selfId || typeof client.composers !== "function" || !appActive()) return;
-    const prompt = client.composers({ agentId: key.slice(key.indexOf(":") + 1) })[0]?.prompt ?? "";
-    if (prompt.trim()) typed = { key, at: Date.now() };
+    // Paseo may hold hidden copies of the composer: any one with text counts.
+    const hasText = client.composers({ agentId: key.slice(key.indexOf(":") + 1) }).some((composer) => composer.prompt.trim().length > 0);
+    if (hasText) typed = { key, at: Date.now() };
+    else if (typed?.key === key && Date.now() - typed.at < TYPED_WITHIN_MS && !emptied.has(key)) emptied.set(key, Date.now());
   }, TYPING_POLL_MS);
   const stopSent = store.subscribe(() => {
     if (!selfId) return;
     let sent = false;
+    const now = Date.now();
+    for (const [key, at] of emptied) if (now - at > SENT_WITHIN_MS) emptied.delete(key);
     for (const chat of store.getSnapshot().chats) {
-      if (chat.hostId !== selfId || chat.lastUserMessageAt === null) continue;
+      if (chat.hostId !== selfId) continue;
       const key = chatKey(chat.hostId, chat.agentId);
       const before = sentBy.get(key);
-      sentBy.set(key, chat.lastUserMessageAt);
-      if (before === undefined || chat.lastUserMessageAt <= before) continue;
+      const queued = chat.queued ?? 0;
+      sentBy.set(key, { at: chat.lastUserMessageAt, queued });
+      if (!before) continue;
+      const delivered = chat.lastUserMessageAt !== null && (before.at === null || chat.lastUserMessageAt > before.at);
+      if (!delivered && queued <= before.queued) continue;
       sent = true;
-      if (typed?.key === key && chat.lastUserMessageAt - typed.at < TYPED_WITHIN_MS && key === currentOpenChat()) recordChatUsed(key);
+      const justTyped = typed?.key === key && now - typed.at < TYPED_WITHIN_MS && key === currentOpenChat();
+      if (justTyped || emptied.has(key)) {
+        emptied.delete(key);
+        recordChatUsed(key);
+      }
     }
     // A sent draft leaves its composer empty: drop the draft mark now instead of at the next poll.
     if (sent) readDrafts();
