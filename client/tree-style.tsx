@@ -56,6 +56,9 @@ export function setTreeStyle(key: string, style: TreeStyle | null): void {
  * Colour, icon and emoji for one item. The item's own row shows the draft as it changes; Done saves it,
  * Cancel drops it, Reset goes back to the default.
  */
+/** Quick-pick icons shown on a phone before you search: two rows, so the editor fits the Inbox popup. */
+const PHONE_PICKS = 16;
+
 export function TreeStyleEditor({
   theme,
   compact,
@@ -103,6 +106,13 @@ export function TreeStyleEditor({
   );
   return (
     <View style={{ margin: 6, padding: 10, gap: 8, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+      {/* The buttons come first: on a phone the editor is taller than the popup, and its end may be out of reach. */}
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {button("Reset", onReset)}
+        <View style={{ flex: 1 }} />
+        {button("Cancel", onCancel)}
+        {button("Done", onDone, true)}
+      </View>
       <Text style={{ fontSize: fs(11), color: theme.colors.foregroundMuted }}>Color</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
         <Pressable accessibilityRole="radio" accessibilityLabel="No color" accessibilityState={{ selected: !value.color }} onPress={() => onChange({ ...value, color: undefined })} style={choice(!value.color)}>
@@ -138,7 +148,7 @@ export function TreeStyleEditor({
         ) : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2 }}>
-        {found.picks.map((icon) => {
+        {(compact && !typed.trim() ? found.picks.slice(0, PHONE_PICKS) : found.picks).map((icon) => {
           const on = !value.emoji && (value.icon ?? fallbackIcon) === icon;
           return (
             <Pressable
@@ -188,12 +198,6 @@ export function TreeStyleEditor({
         placeholderTextColor={theme.colors.foregroundMuted}
         style={{ height: compact ? 40 : 30, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface0, color: theme.colors.foreground, fontSize: fs(13) }}
       />
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        {button("Reset", onReset)}
-        <View style={{ flex: 1 }} />
-        {button("Cancel", onCancel)}
-        {button("Done", onDone, true)}
-      </View>
     </View>
   );
 }
