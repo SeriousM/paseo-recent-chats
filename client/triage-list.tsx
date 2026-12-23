@@ -591,12 +591,14 @@ function ChatRow({
   // Phones swipe instead of pressing small buttons; what each direction does is a setting. The ⋮ menu offers it too.
   const swipeLeftChoice = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().prefs.swipeLeft);
   const swipeRightChoice = useSyncExternalStore(getStore().subscribe, () => getStore().getSnapshot().prefs.swipeRight);
+  // A held chat (opened and read, kept grey in Needs you until another chat opens) is read: it offers Later.
+  const unread = row.bucket === "unread" && row.led !== "idle";
   const swipeAction = (choice: SwipeChoice): SwipeAction | null => {
     switch (choice) {
       case "read":
-        return row.bucket === "unread" ? { run: () => onMarkRead([row.key]), icon: "Check", label: "Read", color: ledColor(theme, "finished") } : null;
+        return unread ? { run: () => onMarkRead([row.key]), icon: "Check", label: "Read", color: ledColor(theme, "finished") } : null;
       case "later":
-        return row.bucket === "unread" ? null : { run: () => onMarkUnread(row.key), icon: "Clock", label: "Later", color: theme.colors.foregroundMuted };
+        return unread ? null : { run: () => onMarkUnread(row.key), icon: "Clock", label: "Later", color: theme.colors.foregroundMuted };
       case "pin":
         return { run: () => onSetPinned(row.key, !row.pinned), icon: row.pinned ? "PinOff" : "Pin", label: row.pinned ? "Unpin" : "Pin", color: theme.colors.accent };
       case "hide":
@@ -768,7 +770,7 @@ function ChatRow({
             ],
             [
               { label: row.pinned ? "Unpin" : "Pin", icon: row.pinned ? "PinOff" : "Pin", onPress: () => onSetPinned(row.key, !row.pinned), ...shortcut("Alt+P") },
-              row.bucket === "unread"
+              unread
                 ? { label: "Mark as read", icon: "Check", onPress: () => onMarkRead([row.key]) }
                 : { label: "Later (mark unread)", icon: "Clock", onPress: () => onMarkUnread(row.key), ...shortcut("Alt+L") },
             ],
@@ -1085,7 +1087,7 @@ function ChatRow({
           <Icon name="PinOff" size={12} color={theme.colors.accent} />
         </Pressable>
       ) : null}
-      {row.bucket === "unread" ? (
+      {unread ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Mark ${title} read`}
@@ -1095,7 +1097,7 @@ function ChatRow({
         >
           <Icon name="Check" size={12} color={theme.colors.foregroundMuted} />
         </Pressable>
-      ) : row.bucket === "inactive" ? (
+      ) : row.bucket === "inactive" || row.bucket === "unread" ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Later: mark ${title} unread`}
